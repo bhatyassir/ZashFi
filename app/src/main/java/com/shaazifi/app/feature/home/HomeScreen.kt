@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -93,6 +94,7 @@ fun HomeScreen(
     val palette = SfTheme.colors
     val actions = HomeActions(onOpenRouterTab, onOpenFeature, onOpenWifi, onAllWifi, onDevice)
     val state by stateHolder.state.collectAsState()
+    val cpuTemperature by stateHolder.cpuTemperature.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(stateHolder, lifecycleOwner) {
@@ -108,8 +110,8 @@ fun HomeScreen(
     ) {
         when (val s = state) {
             HomeUiState.Loading -> LoadingView(palette)
-            is HomeUiState.Loaded -> DashboardView(s.dashboard, routerHost, palette, actions, connectedDevices, liveTraffic)
-            is HomeUiState.DemoData -> DashboardView(s.dashboard, routerHost, palette, actions, connectedDevices, liveTraffic)
+            is HomeUiState.Loaded -> DashboardView(s.dashboard, routerHost, palette, actions, connectedDevices, liveTraffic, cpuTemperature)
+            is HomeUiState.DemoData -> DashboardView(s.dashboard, routerHost, palette, actions, connectedDevices, liveTraffic, cpuTemperature)
             HomeUiState.SessionExpired -> MessageView(
                 palette = palette,
                 title = "Signed out",
@@ -205,7 +207,8 @@ private fun DashboardView(
     palette: SfColors,
     actions: HomeActions,
     connectedDevices: List<Device>,
-    liveTraffic: FeatureView?
+    liveTraffic: FeatureView?,
+    cpuTemperature: Int?
 ) {
     var minutes by remember { mutableIntStateOf(1) }
     Column(
@@ -267,7 +270,15 @@ private fun DashboardView(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricTile("CPU", d.cpuUsedPct?.let { "$it%" } ?: "—", Modifier.weight(1f), percent = d.cpuUsedPct)
                 MetricTile("Memory", "${d.memUsedPct}%", Modifier.weight(1f), percent = d.memUsedPct, blue = true)
-                MetricTile("Uptime", d.uptimeText, Modifier.weight(1f))
+                if (cpuTemperature == null || d.stale) {
+                    MetricTile("Uptime", d.uptimeText, Modifier.weight(1f))
+                } else {
+                    val temperature = String.format(Locale.getDefault(), "%.1f°C", cpuTemperature / 1000.0)
+                    MetricTile("CPU temp", temperature, Modifier.weight(1f))
+                }
+            }
+            if (cpuTemperature != null && !d.stale) {
+                Text("Uptime ${d.uptimeText}", style = SfText.sub, color = palette.muted)
             }
         }
 

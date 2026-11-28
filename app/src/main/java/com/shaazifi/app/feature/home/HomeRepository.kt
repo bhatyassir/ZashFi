@@ -2,6 +2,7 @@ package com.shaazifi.app.feature.home
 
 import com.shaazifi.app.core.ubus.UbusClient
 import com.shaazifi.app.core.ubus.UbusError
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -12,6 +13,9 @@ import java.io.IOException
 interface HomeRepository {
     /** @throws HomeLoadException when the reading cannot be made. */
     suspend fun load(): HomeReading
+
+    /** Hottest CPU sensor in millidegrees Celsius, or null if unavailable. */
+    suspend fun loadCpuTemperature(): Int? = null
 
     /**
      * Owner feedback (smooth, near real-time chart): only the internet port's byte counters, read
@@ -43,17 +47,22 @@ class UbusClientCaller(
 
 /**
  * Reads Home data from the router. READ-ONLY: it makes only the calls listed in
- * [isAllowedCall], the same ones UnTangled's own Network Map makes.
+ * [isAllowedCall].
  */
 class UbusHomeRepository(private val caller: UbusCaller) : HomeRepository {
 
     companion object {
-        /** The only file Home ever reads on the router. */
         const val PROC_STAT_PATH = "/proc/stat"
+        private const val THERMAL_DIRECTORY = "/sys/class/thermal"
+        private const val MAX_THERMAL_ZONES = 64
+        private val THERMAL_ZONE_NAME = Regex("thermal_zone[0-9]{1,4}")
+        private val THERMAL_FILE_PATH = Regex("$THERMAL_DIRECTORY/${THERMAL_ZONE_NAME.pattern}/(?:type|temp)")
+        private val CPU_ZONE_TYPE = Regex("cpu(?:ss)?(?:[-_]?[0-9]+)?(?:[-_]thermal)?", RegexOption.IGNORE_CASE)
 
         private val FIXED_CALLS = setOf(
             "system" to "board",
             "system" to "info",
+            "file" to "list",
             "file" to "read",
             "network.interface" to "dump",
             "network.device" to "status",
@@ -74,7 +83,9 @@ class UbusHomeRepository(private val caller: UbusCaller) : HomeRepository {
             if ((ubusObject to method) !in FIXED_CALLS) return false
             if (ubusObject == "file") {
                 val path = args["path"] as? JsonPrimitive
-                return args.size == 1 && path != null && path.isString && path.content == PROC_STAT_PATH
+                if (args.size != 1 || path?.isString != true) return false
+                return if (method == "list") path.content == THERMAL_DIRECTORY
+                else path.content == PROC_STAT_PATH || THERMAL_FILE_PATH.matches(path.content)
             }
             if (ubusObject == "iwinfo") {
                 val device = args["device"] as? JsonPrimitive
@@ -88,6 +99,36 @@ class UbusHomeRepository(private val caller: UbusCaller) : HomeRepository {
 
     /** The internet port's device name from the last full reading. */
     @Volatile private var wanDevice: String? = null
+
+    private var cpuTemperaturePaths: List<String>? = null
+
+    override suspend fun loadCpuTemperature(): Int? = try {
+        val paths = cpuTemperaturePaths ?: discoverCpuTemperaturePaths().also { cpuTemperaturePaths = it }
+        paths.mapNotNull { path ->
+            readThermalFile(path)?.toIntOrNull()?.takeIf { it >= -273_150 }
+        }.maxOrNull()
+    } catch (_: HomeLoadException.Unreachable) {
+        null
+    }
+
+    private suspend fun discoverCpuTemperaturePaths(): List<String> {
+        val directory = optional("file", "list", buildJsonObject { put("path", THERMAL_DIRECTORY) })
+        val entries = directory?.get("entries") as? JsonArray ?: return emptyList()
+        val zones = entries.mapNotNull { entry ->
+            val name = (entry as? JsonObject)?.get("name") as? JsonPrimitive
+            name?.takeIf { it.isString && THERMAL_ZONE_NAME.matches(it.content) }?.content
+        }.distinct().take(MAX_THERMAL_ZONES)
+        return zones.mapNotNull { zone ->
+            val path = "$THERMAL_DIRECTORY/$zone"
+            val type = readThermalFile("$path/type")
+            if (type != null && CPU_ZONE_TYPE.matches(type)) "$path/temp" else null
+        }
+    }
+
+    private suspend fun readThermalFile(path: String): String? {
+        val data = optional("file", "read", buildJsonObject { put("path", path) })?.get("data") as? JsonPrimitive
+        return data?.takeIf { it.isString }?.content?.trim()
+    }
 
     override suspend fun loadCounters(): TrafficCounters? {
         val device = wanDevice ?: return null

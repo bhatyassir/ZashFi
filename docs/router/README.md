@@ -69,6 +69,48 @@ accepts. UNVERIFIED on this router; if scp fails, try without `-O`.
 ssh root@192.168.1.1 "rm /usr/share/rpcd/acl.d/shaazifi.json && /etc/init.d/rpcd reload"
 ```
 
+## CPU temperature
+
+Home shows the highest available CPU sensor reading when the signed-in account can list
+`/sys/class/thermal` and read the zone `type` and `temp` files. OpenWrt may require a
+separate permission group for those files. The following command, run in the OpenWrt root
+shell, adds a read-only group for the exact sensor files that exist on your router.
+
+```sh
+(
+  set -eu
+  acl_dir=/usr/share/rpcd/acl.d
+  acl="$acl_dir/zashifi-thermal-read.json"
+  tmp="$(mktemp "$acl_dir/.zashifi-thermal.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+
+  {
+    printf '%s\n' '{"zashifi-thermal-read":{"description":"Read router thermal sensors","read":{"ubus":{"file":["list","read"]},"file":{'
+    printf '%s' '"/sys/class/thermal":["list"]'
+    for base in /sys/class/thermal /sys/devices/virtual/thermal; do
+      for zone in "$base"/thermal_zone*; do
+        number=${zone##*thermal_zone}
+        case "$number" in ''|*[!0-9]*) continue ;; esac
+        for field in type temp; do
+          path="$zone/$field"
+          if [ -r "$path" ]; then
+            printf ',\n"%s":["read"]' "$path"
+          fi
+        done
+      done
+    done
+    printf '\n%s\n' '}}}}'
+  } > "$tmp"
+
+  chmod 0644 "$tmp"
+  ln "$tmp" "$acl"
+  echo 'Thermal read access configured.'
+)
+```
+
+The default OpenWrt root login includes read permission groups. Sign out of ZashFi and sign
+back in to load the new grant. The command stops if the grant file already exists.
+
 ## Notes
 
 - Which users get these permissions is set in `/etc/config/rpcd` on the router. On a

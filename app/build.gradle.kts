@@ -13,7 +13,7 @@ android {
         applicationId = "com.shaazifi.app.v2"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "V2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -30,7 +30,7 @@ android {
         create("beta") {
             initWith(getByName("release"))
             applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta.1"
+            versionNameSuffix = "-beta.2"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }

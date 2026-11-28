@@ -1,5 +1,6 @@
 package com.shaazifi.app.feature.home
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -92,6 +93,31 @@ class HomeStateHolderTest {
         assertEquals(4_000_000.0, second.downloadBps!!, 0.001)   // 2.5 MB in 5 s = 4 Mbps
         assertEquals(400_000.0, second.uploadBps!!, 0.001)
         assertEquals(listOf(4_000_000.0), second.downloadHistoryBps)
+    }
+
+    @Test
+    fun testTemperaturePollingDoesNotBlockHomeAndClearsWhenHomeStops() = runTest {
+        val readings = ScriptedRepository(listOf(reading()))
+        val temperature = CompletableDeferred<Int?>()
+        val repository = object : HomeRepository by readings {
+            override suspend fun loadCpuTemperature(): Int? = temperature.await()
+        }
+        val holder = HomeStateHolder(repository, nowMs = { testScheduler.currentTime })
+        val polling = launch { holder.pollWhileActive() }
+
+        advanceTimeBy(HomeStateHolder.SECOND_SAMPLE_DELAY_MS)
+        runCurrent()
+        assertEquals(2, readings.loads)
+        assertTrue(holder.state.value is HomeUiState.Loaded)
+        assertNull(holder.cpuTemperature.value)
+
+        temperature.complete(49_200)
+        runCurrent()
+        assertEquals(49_200, holder.cpuTemperature.value)
+
+        polling.cancel()
+        runCurrent()
+        assertNull(holder.cpuTemperature.value)
     }
 
     @Test
