@@ -44,7 +44,10 @@ class _PollState extends State<Poll> with WidgetsBindingObserver {
     _token?.cancel();
     final t = CancelToken();
     _token = t;
-    unawaited(widget.run(t).catchError((_) {}));
+    // Start after this build: the first read changes holder state that ancestors may watch.
+    scheduleMicrotask(() {
+      if (!t.isCancelled && mounted) unawaited(widget.run(t).catchError((_) {}));
+    });
   }
 
   void _stop() {

@@ -707,8 +707,12 @@ class WifiNetworkCard extends StatelessWidget {
             Row(children: [
               Expanded(child: Text(info, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted))),
               if (clients != null)
-                Text(clients == 1 ? '1 device' : '$clients devices',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+                Flexible(
+                  child: Text(clients == 1 ? '1 device' : '$clients devices',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+                ),
             ]),
             Text('View network ›', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.accent, fontWeight: FontWeight.w600)),
           ]),

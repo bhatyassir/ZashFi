@@ -166,8 +166,9 @@ class _HomeScreenState extends State<HomeScreen> {
           PageLink('All Wi-Fi settings', onTap: widget.onAllWifi ?? () {}),
         ]),
       SfCard(spacing: 8, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const SectionTitle('System health'),
+        Row(children: [
+          const Expanded(child: SectionTitle('System health')),
+          const SizedBox(width: 8),
           PageLink('Details', onTap: () => openFeature('health')),
         ]),
         Row(children: [
