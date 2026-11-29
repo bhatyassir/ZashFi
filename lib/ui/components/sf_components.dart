@@ -719,8 +719,8 @@ class WifiNetworkCard extends StatelessWidget {
 }
 
 /// A full-width coloured message strip.
-class Banner extends StatelessWidget {
-  const Banner(this.text, {super.key, required this.background, required this.foreground});
+class SfBanner extends StatelessWidget {
+  const SfBanner(this.text, {super.key, required this.background, required this.foreground});
   final String text;
   final Color background, foreground;
   @override
