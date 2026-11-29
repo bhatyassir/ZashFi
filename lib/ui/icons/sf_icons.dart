@@ -83,10 +83,10 @@ class SfIcons {
 
 /// Draws an [SfIconData] tinted with [color].
 class SfIcon extends StatelessWidget {
-  const SfIcon(this.icon, {super.key, this.size = 24, required this.color, this.semanticLabel});
+  const SfIcon(this.icon, {super.key, this.size = 24, this.color, this.semanticLabel});
   final SfIconData icon;
   final double size;
-  final Color color;
+  final Color? color;
   final String? semanticLabel;
 
   static final Map<String, String> _cache = {};
@@ -98,7 +98,7 @@ class SfIcon extends StatelessWidget {
       svg,
       width: size,
       height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      colorFilter: ColorFilter.mode(color ?? IconTheme.of(context).color ?? const Color(0xFF888888), BlendMode.srcIn),
       semanticsLabel: semanticLabel,
       excludeFromSemantics: semanticLabel == null,
     );
