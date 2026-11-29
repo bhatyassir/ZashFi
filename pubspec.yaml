@@ -1,0 +1,49 @@
+name: zashfi
+description: "ZashFi: manage OpenWrt routers with LuCI, and AdGuard Home, from your phone."
+publish_to: 'none'
+version: 2.0.0-beta.2+3
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.8
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.0.4
+  flutter_secure_storage: ^11.2.0
+  flutter_svg: ^2.5.1
+  home_widget: ^0.10.0
+  local_auth: ^3.0.2
+  material_ui: ^1.1.0
+  path_provider: ^2.1.6
+  qr_flutter: ^4.1.0
+  share_plus: ^13.3.1
+  shared_preferences: ^2.5.6
+  uuid: ^4.6.0
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  workmanager: ^0.10.10
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/oui/makers.tsv
+    - assets/licenses/
+  fonts:
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/bricolage_grotesque.ttf
+    - family: IBMPlexSans
+      fonts:
+        - asset: assets/fonts/ibm_plex_sans.ttf
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/ibm_plex_mono_regular.ttf
+        - asset: assets/fonts/ibm_plex_mono_medium.ttf
+          weight: 500
