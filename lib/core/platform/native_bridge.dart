@@ -34,6 +34,9 @@ class NativeBridge {
     return v.map((k, val) => MapEntry('$k', '$val'));
   }
 
+  /// Opens a web page in the phone's browser. False when nothing could open it.
+  static Future<bool> openUrl(String url) async => await _call('openUrl', url) == true;
+
   /// Tells the quick settings tiles to redraw (after sign-in or AdGuard changes).
   static Future<void> refreshTiles() => _call('refreshTiles');
 
