@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.shaazifi.app"
-    compileSdk = flutter.compileSdkVersion
+    // Plugins (flutter_local_notifications, androidx.core 1.19) need API 37 to compile.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
