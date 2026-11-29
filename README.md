@@ -84,13 +84,23 @@ as the fallback for settings the app does not change itself; otherwise LuCI's pa
 
 ## Build
 
-Android Studio or the command line (JDK 21, Android SDK with platform 36):
+This branch is the Flutter (Dart) version of the app. You need the Flutter SDK (3.50 or newer)
+and, for Android builds, the Android SDK with platform 36 and JDK 17 or newer:
 
 ```sh
-./gradlew assembleDebug
-./gradlew assembleBeta
-./gradlew test
+flutter pub get
+flutter analyze
+flutter test
+flutter run                 # on a connected phone or emulator
+flutter build apk --release
 ```
+
+The code is laid out like the Kotlin app it replaces: `lib/core` (connection core: address
+guard, certificate pinning, ubus and AdGuard clients, sessions and secrets), `lib/feature`
+(one folder per feature, with its screens under `ui/`) and `lib/ui` (theme and shared widgets).
+The few Android-only pieces (screenshot blocking, the gateway address, Quick Settings tiles,
+the home-screen widget) live in `android/app/src/main/kotlin` and talk to Dart over the
+`com.shaazifi.app/native` channel.
 
 ## Privacy
 
