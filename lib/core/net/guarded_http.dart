@@ -53,7 +53,12 @@ class GuardedHttp {
     c.connectionFactory = (Uri uri, String? proxyHost, int? proxyPort) async {
       final secure = uri.isScheme('https');
       final port = uri.hasPort ? uri.port : (secure ? 443 : 80);
-      final socket = _connect(uri.host, port, secure);
+      // Check the address first so a refusal fails this request's own future.
+      final addresses = await AddressGuard.resolveAllowed(uri.host, dns: dns);
+      final socket = _connect(uri.host, port, secure, addresses);
+      // The HTTP client reports a failed connection through the request; this only keeps the
+      // same error from also being reported as unhandled.
+      socket.then((_) {}, onError: (_) {});
       return ConnectionTask.fromSocket(socket, () {});
     };
     return c;
@@ -61,8 +66,7 @@ class GuardedHttp {
 
   static String hostHint(String host, int port) => '${host.contains(':') ? '[$host]' : host}:$port';
 
-  Future<Socket> _connect(String host, int port, bool secure) async {
-    final addresses = await AddressGuard.resolveAllowed(host, dns: dns);
+  Future<Socket> _connect(String host, int port, bool secure, List<InternetAddress> addresses) async {
     Object? lastError;
     for (final address in addresses) {
       Socket raw;
@@ -116,25 +120,46 @@ class GuardedHttp {
     if (!url.isScheme('http') && !url.isScheme('https')) {
       throw ArgumentError('Only http and https are allowed: $url');
     }
-    final req = await _http.openUrl(method, url).timeout(connectTimeout * 2);
-    req.followRedirects = followRedirects;
-    req.maxRedirects = 5;
-    headers.forEach(req.headers.set);
-    if (contentType != null) req.headers.set(HttpHeaders.contentTypeHeader, contentType);
-    if (body != null) {
-      req.contentLength = body.length;
-      req.add(body);
-    } else if (method != 'GET' && method != 'HEAD') {
-      req.contentLength = 0;
+    // Redirects are followed here, one guarded request per hop, so a refused hop fails this
+    // call (dart:io's own redirect handling reports such errors outside the caller's future).
+    var current = url;
+    var currentMethod = method;
+    var currentBody = body;
+    for (var hop = 0;; hop++) {
+      final req = await _http.openUrl(currentMethod, current).timeout(connectTimeout * 2);
+      req.followRedirects = false;
+      headers.forEach(req.headers.set);
+      if (contentType != null && currentBody != null) req.headers.set(HttpHeaders.contentTypeHeader, contentType);
+      if (currentBody != null) {
+        req.contentLength = currentBody.length;
+        req.add(currentBody);
+      } else if (currentMethod != 'GET' && currentMethod != 'HEAD') {
+        req.contentLength = 0;
+      }
+      final resp = await req.close().timeout(timeout ?? readTimeout);
+      final location = resp.headers.value(HttpHeaders.locationHeader);
+      if (followRedirects && resp.isRedirect && location != null) {
+        await resp.drain<void>().catchError((_) {});
+        if (hop >= 5) throw const HttpException('Too many redirects');
+        final next = current.resolve(location);
+        if (!next.isScheme('http') && !next.isScheme('https')) {
+          throw ArgumentError('Only http and https are allowed: $next');
+        }
+        // 303 (and 301/302 for POST, as browsers do) continue as GET without a body.
+        if (resp.statusCode == 303 || ((resp.statusCode == 301 || resp.statusCode == 302) && currentMethod == 'POST')) {
+          currentMethod = 'GET';
+          currentBody = null;
+        }
+        current = next;
+        continue;
+      }
+      final bytes = await resp
+          .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk))
+          .timeout(timeout ?? readTimeout);
+      final hs = <String, String>{};
+      resp.headers.forEach((name, values) => hs[name.toLowerCase()] = values.join(', '));
+      return HttpResult(resp.statusCode, resp.reasonPhrase, hs, bytes, current);
     }
-    final resp = await req.close().timeout(timeout ?? readTimeout);
-    final bytes = await resp
-        .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk))
-        .timeout(timeout ?? readTimeout);
-    final hs = <String, String>{};
-    resp.headers.forEach((name, values) => hs[name.toLowerCase()] = values.join(', '));
-    final finalUrl = resp.redirects.isNotEmpty ? resp.redirects.last.location : url;
-    return HttpResult(resp.statusCode, resp.reasonPhrase, hs, bytes, url.resolveUri(finalUrl));
   }
 
   Future<HttpResult> get(Uri url, {Map<String, String> headers = const {}, Duration? timeout}) =>
