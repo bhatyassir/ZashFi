@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../../core/util/json.dart';
 import '../../core/util/kv_store.dart';
 import '../../ui/theme/tokens.dart';
@@ -174,5 +176,12 @@ class ThemeStore {
   static const _key = 'theme_choice';
 
   Future<ThemeChoice> choice() async => ThemeChoice.parse(store.getString(_key));
-  Future<void> set(ThemeChoice c) => store.setString(_key, c.name.toUpperCase());
+
+  /// The choice now, for the app's theme (updates on [set]).
+  late final ValueNotifier<ThemeChoice> current = ValueNotifier(ThemeChoice.parse(store.getString(_key)));
+
+  Future<void> set(ThemeChoice c) async {
+    current.value = c;
+    await store.setString(_key, c.name.toUpperCase());
+  }
 }
