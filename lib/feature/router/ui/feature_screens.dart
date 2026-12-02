@@ -460,14 +460,38 @@ class ExtraEntry {
     };
 
 SfIconData? featureIcon(String id) => switch (id) {
-      'interfaces' || 'lan' => SfIcons.port,
-      'routes' || 'dualwan' => SfIcons.link,
-      'firewall' || 'portfwd' || 'dmz' || 'upnp' || 'parental' => SfIcons.shield,
-      'bandwidth' || 'live' || 'traffic' => SfIcons.arrows,
-      'usage' || 'qos' => SfIcons.chart,
-      'admin' || 'services' => SfIcons.settings,
-      'kernellog' || 'log' || 'doctor' => SfIcons.tools,
-      'guest' || 'mesh' || 'extend' || 'wireless' => SfIcons.wifi,
+      'wireless' => SfIcons.wifi,
+      'guest' => SfIcons.users,
+      'mesh' => SfIcons.router,
+      'extend' => SfIcons.link,
+      'interfaces' => SfIcons.port,
+      'live' => SfIcons.bolt,
+      'routes' => SfIcons.arrows,
+      'wan' => SfIcons.globe,
+      'lan' => SfIcons.router,
+      'ipv6' => SfIcons.chip,
+      'dualwan' => SfIcons.link,
+      'ddns' => SfIcons.pin,
+      'protection' => SfIcons.shield,
+      'parental' => SfIcons.users,
+      'firewall' => SfIcons.ban,
+      'portfwd' => SfIcons.port,
+      'dmz' => SfIcons.devices,
+      'upnp' => SfIcons.gamepad,
+      'vpn' => SfIcons.lock,
+      'tailscale' => SfIcons.globe,
+      'qos' => SfIcons.gauge,
+      'traffic' => SfIcons.chart,
+      'bandwidth' => SfIcons.devices,
+      'usage' => SfIcons.chart,
+      'admin' => SfIcons.settings,
+      'health' => SfIcons.chip,
+      'services' => SfIcons.tools,
+      'kernellog' => SfIcons.pencil,
+      'log' => SfIcons.search,
+      'doctor' => SfIcons.check,
+      'usb' => SfIcons.archive,
+      'software' => SfIcons.bag,
       _ => null,
     };
 
@@ -550,8 +574,7 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
       if (specs.isEmpty && extras.isEmpty) const Note('No features match your search.'),
       for (final e in spotlight) _SpotlightCard(entry: e),
       if (quick.isNotEmpty) ...[
-        const _GroupHeader('Frequently used', SfHue.slate),
-        _CardGrid([
+        _Section('Frequently used', SfHue.slate, [
           for (final s in quick)
             _FeatureCard(
               title: s.title,
@@ -568,8 +591,7 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
       final ge = extras.where((e) => e.group == group && !e.spotlight).toList();
       if (gs.isEmpty && ge.isEmpty) continue;
       final (groupIcon, hue) = groupLook(group);
-      children.add(_GroupHeader(group, hue));
-      children.add(_CardGrid([
+      children.add(_Section(group, hue, [
         for (final s in gs)
           _FeatureCard(
             title: s.title,
@@ -597,43 +619,47 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
   }
 }
 
-/// Pebble cards: round corners, no border, a soft fill of the section's colour.
-const _pebble = 24.0;
+const _radius = 22.0;
 
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader(this.text, this.hue);
-  final String text;
+/// One group of More: a small label, then its features as a compact grid on one surface.
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.hue, this.tiles);
+  final String title;
   final SfHue hue;
+  final List<Widget> tiles;
   @override
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
     final (fg, _) = hue.colors(c);
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: c.ink)),
-      ]),
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        child: Row(children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(title,
+                style: TextStyle(fontFamily: sfBodyFont, color: c.ink, fontWeight: FontWeight.w600, fontSize: 14.5)),
+          ),
+          Text('${tiles.length}', style: TextStyle(fontFamily: sfMonoFont, color: c.muted, fontSize: 12)),
+        ]),
+      ),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(_radius)),
+        child: LayoutBuilder(builder: (context, box) {
+          final columns = box.maxWidth >= 560 ? 6 : (box.maxWidth >= 330 ? 4 : 3);
+          final width = box.maxWidth / columns;
+          return Wrap(children: [for (final t in tiles) SizedBox(width: width, height: 94, child: t)]);
+        }),
+      ),
+    ]);
   }
 }
 
-/// Two cards a row on a phone, three on a wider screen, all the same height.
-class _CardGrid extends StatelessWidget {
-  const _CardGrid(this.cards);
-  final List<Widget> cards;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final columns = box.maxWidth >= 600 ? 3 : 2;
-        const gap = 10.0;
-        final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (final card in cards) SizedBox(width: width, height: 128, child: card),
-        ]);
-      });
-}
-
+/// A launcher-style tile: a tinted icon and a short name. The longer description is read out
+/// by screen readers and shown in search results' matching.
 class _FeatureCard extends StatelessWidget {
   const _FeatureCard({required this.title, required this.subtitle, required this.icon, required this.hue, required this.onTap});
   final String title, subtitle;
@@ -646,33 +672,31 @@ class _FeatureCard extends StatelessWidget {
     final (fg, bg) = hue.colors(c);
     return Semantics(
       button: true,
-      label: 'Open $title',
+      label: 'Open $title. $subtitle',
+      excludeSemantics: true,
       child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(_pebble),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            padding: const EdgeInsets.fromLTRB(3, 8, 3, 4),
+            child: Column(children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 42,
+                height: 42,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-                child: SfIcon(icon, size: 19, color: fg),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+                child: SfIcon(icon, size: 21, color: fg),
               ),
-              const Spacer(),
-              Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.ink, fontWeight: FontWeight.w700, fontSize: 15)),
-              const SizedBox(height: 2),
-              Text(subtitle,
+              const SizedBox(height: 7),
+              Flexible(
+                  child: Text(title,
                   maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: SfText.sub.copyWith(color: c.muted, fontSize: 12.5, height: 16 / 12.5)),
+                  style: TextStyle(fontFamily: sfBodyFont, color: c.ink, fontWeight: FontWeight.w500, fontSize: 11.5, height: 1.2))),
             ]),
           ),
         ),
@@ -681,7 +705,7 @@ class _FeatureCard extends StatelessWidget {
   }
 }
 
-/// The large card at the top of More (the App Store).
+/// The App Store banner at the top of More: one compact row.
 class _SpotlightCard extends StatelessWidget {
   const _SpotlightCard({required this.entry});
   final ExtraEntry entry;
@@ -692,40 +716,51 @@ class _SpotlightCard extends StatelessWidget {
       button: true,
       label: 'Open ${entry.title}',
       child: Material(
-        color: c.accent,
-        borderRadius: BorderRadius.circular(_pebble + 4),
+        borderRadius: BorderRadius.circular(_radius),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: entry.onTap,
-          child: Stack(children: [
-            Positioned(
-              right: -34,
-              top: -30,
-              child: Opacity(opacity: 0.1, child: SfIcon(entry.icon ?? SfIcons.bag, size: 150, color: c.accentInk)),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_radius),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color.lerp(c.accent, Colors.white, c.isDark ? 0.12 : 0.1)!, c.accent],
             ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ),
+          child: InkWell(
+            onTap: entry.onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: Row(children: [
                 Container(
-                  width: 46,
-                  height: 46,
+                  width: 44,
+                  height: 44,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: c.accentInk.withValues(alpha: 0.18), shape: BoxShape.circle),
-                  child: SfIcon(entry.icon ?? SfIcons.bag, size: 24, color: c.accentInk),
+                  decoration: BoxDecoration(color: c.accentInk.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+                  child: SfIcon(entry.icon ?? SfIcons.bag, size: 22, color: c.accentInk),
                 ),
-                const SizedBox(height: 14),
-                Text(entry.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: c.accentInk)),
-                const SizedBox(height: 4),
-                Text(entry.subtitle, style: SfText.sub.copyWith(color: c.accentInk.withValues(alpha: 0.85))),
-                const SizedBox(height: 14),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(entry.title,
+                        style: TextStyle(fontFamily: sfDisplayFont, color: c.accentInk, fontWeight: FontWeight.w700, fontSize: 17)),
+                    const SizedBox(height: 2),
+                    Text(entry.subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontFamily: sfBodyFont, color: c.accentInk.withValues(alpha: 0.8), fontSize: 12, height: 1.3)),
+                  ]),
+                ),
+                const SizedBox(width: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
-                  child: Text('Browse add-ons', style: TextStyle(color: c.accent, fontWeight: FontWeight.w700, fontSize: 14)),
+                  child: Text('Browse',
+                      style: TextStyle(fontFamily: sfBodyFont, color: c.accent, fontWeight: FontWeight.w700, fontSize: 13)),
                 ),
               ]),
             ),
-          ]),
+          ),
         ),
       ),
     );
