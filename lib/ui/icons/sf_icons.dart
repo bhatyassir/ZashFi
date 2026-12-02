@@ -74,6 +74,11 @@ class SfIcons {
       SfIconData('Tools', ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z']);
   static final chip = SfIconData(
       'Chip', [_rect(6, 6, 12, 12, 2), 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4']);
+  static final search = SfIconData('Search', [_circle(11, 11, 6.5), 'M16 16l4.5 4.5']);
+  static final gauge = SfIconData('Gauge', ['M4 17a8 8 0 1 1 16 0', 'M12 17l4-6', 'M12 17h.01']);
+  static final bag = SfIconData('Bag', ['M5 8h14l-1 12H6z', 'M9 8V6a3 3 0 0 1 6 0v2']);
+  static final archive =
+      SfIconData('Archive', [_rect(3, 4, 18, 5, 1.5), 'M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9', 'M10 13h4']);
   static final arrows = SfIconData('Arrows', ['M7 4v16M7 20l-3-3M7 20l3-3', 'M17 20V4M17 4l-3 3M17 4l3 3']);
   static final settings = SfIconData('Settings', [
     _circle(12, 12, 3),

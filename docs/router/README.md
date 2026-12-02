@@ -43,6 +43,16 @@ covers everything the app uses. Install this file only if:
   dnsmasq and firewall), restart the router (`system reboot`, type RESTART), change the root
   password (`luci setPassword`, type CHANGE), time zone, firewall zone policies, traffic rules
   and static routes (these three with the router's automatic undo).
+- **Backup and restore (each confirmed in the app; restore needs RESTORE typed):** download the
+  settings archive (`cgi-io backup`, as LuCI's Backup / Flash Firmware page), upload a backup to
+  `/tmp/backup.tar.gz` (`cgi-io upload`), list it (`/bin/tar -tzf /tmp/backup.tar.gz`), restore it
+  (`/sbin/sysupgrade --restore-backup /tmp/backup.tar.gz`) and restart (`/sbin/reboot`), or
+  remove the upload (`file remove`). Same commands as `luci-mod-system-flash`.
+- **App store (each install, removal or update confirmed in the app):** LuCI's package helper
+  (`/usr/libexec/package-manager-call`, or `/usr/libexec/opkg-call` on older OpenWrt) through
+  `cgi-io exec`, with `list-installed`, `list-available`, `update`, `install`, `remove` and
+  `upgrade`. Same commands as `luci-app-package-manager`. The app only sends plain package names
+  and refuses to remove packages the router needs to start or to be reached.
 - **Never:** firmware, the LAN address, or anything else not listed here.
 
 Note: rpcd ACLs work per config, not per setting. The narrower per-setting limits are

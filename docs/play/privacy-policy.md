@@ -34,9 +34,21 @@ It only connects to private network addresses.
   ZashFi writes the selected queries to a temporary CSV or text file in its private cache.
   Android's share menu lets you choose the app that receives the file.
 
+## The speed test
+
+The speed test is the only feature that talks to a server other than your own router or AdGuard
+Home. When you press Start, the app downloads and uploads test data with Cloudflare's public speed
+test service (speed.cloudflare.com) to measure your connection. No account, router, device or
+network details are sent. Cloudflare sees your public internet address, as any website you visit
+does. See Cloudflare's privacy policy.
+
 ## Backups
 
 The app's data is excluded from Android cloud backups and phone-to-phone transfers.
+
+Router backups you make in the app are saved in the app's private storage on your phone. They
+contain your router's settings, including Wi-Fi passwords and its private keys. They leave the
+phone only if you share one yourself.
 
 ## Deleting your data
 

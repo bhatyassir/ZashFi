@@ -40,9 +40,18 @@ import '../../router/ui/feature_screens.dart';
 import '../../router/ui/tools_screens.dart';
 import '../../settings/router_settings_handler.dart';
 import '../../settings/ui/settings_screens.dart';
+import '../../toolkit/router_toolbox.dart';
+import '../../toolkit/speed_test.dart';
+import '../../toolkit/ui/app_store_screen.dart';
+import '../../toolkit/ui/backup_screen.dart';
+import '../../toolkit/ui/channel_screen.dart';
+import '../../toolkit/ui/speed_test_screen.dart';
 import '../router_web_pages.dart';
 import '../shell_nav.dart';
 import 'router_web_view.dart';
+
+/// The Wi-Fi tab's channel advisor page id.
+const channelsPage = 'channels';
 
 /// The signed-in app: top bar, six tabs, and every screen reached from them.
 class RouterShell extends StatefulWidget {
@@ -86,6 +95,9 @@ class _RouterShellState extends State<RouterShell> {
 
   late final UbusClientCaller _caller = UbusClientCaller(container.ubusClient, routerAddress, session.token);
   late final RouterReader reader = RouterReader(_caller);
+
+  /// Backup, restore and app store calls (allowlisted in [RouterToolbox]).
+  late final RouterToolbox toolbox = RouterToolbox(container.http, routerOrigin, () => session.token, _caller);
   late final HomeStateHolder homeStateHolder =
       isDemo ? HomeStateHolder(DemoHomeRepository(), demo: true) : HomeStateHolder(UbusHomeRepository(_caller));
   late AdGuardStateHolder adGuardStateHolder;
@@ -289,7 +301,9 @@ class _RouterShellState extends State<RouterShell> {
     final next = switch (id) {
       'parental' => nav.openParental(),
       'wireless' => nav.select(MainTab.wifi),
-      'guest' || 'mesh' || 'extend' => nav.openWifiFeature(id),
+      'guest' || 'mesh' || 'extend' || 'channels' => nav.openWifiFeature(id),
+      // The app store replaces the plain list of installed packages.
+      'software' => nav.openMore(const MoreAppStore()),
       _ => nav.openMore(MoreFeature(id)),
     };
     go(next);
@@ -322,6 +336,9 @@ class _RouterShellState extends State<RouterShell> {
         MoreFeature(:final id) => Features.byId(id)?.title,
         MoreRouterPages(:final webUi) => webUi.label,
         MoreDiagnostics() => 'Diagnostics',
+        MoreSpeedTest() => 'Speed test',
+        MoreBackup() => 'Backup and restore',
+        MoreAppStore() => 'App store',
         MoreAbout() => 'About',
         MoreActivity() => 'Activity',
         MoreAllDevices() => 'All routers',
@@ -329,7 +346,10 @@ class _RouterShellState extends State<RouterShell> {
         null => null,
       };
     }
-    if (nav.tab == MainTab.wifi) return nav.wifiPage == null ? null : Features.byId(nav.wifiPage!)?.title;
+    if (nav.tab == MainTab.wifi) {
+      if (nav.wifiPage == channelsPage) return 'Best channel';
+      return nav.wifiPage == null ? null : Features.byId(nav.wifiPage!)?.title;
+    }
     if (nav.tab == MainTab.adGuard) return AgPage.byId(nav.adGuardPage)?.title ?? (nav.queryLogOpen ? 'Query log' : null);
     return null;
   }
@@ -516,6 +536,9 @@ class _RouterShellState extends State<RouterShell> {
           ),
         );
       case MainTab.wifi:
+        if (nav.wifiPage == channelsPage) {
+          return ChannelScreen(reader: isDemo ? null : reader, onPlan: deviceChanges?.requestResult);
+        }
         final sub = nav.wifiPage == null ? null : Features.byId(nav.wifiPage!);
         if (sub != null) {
           return FeatureScreen(
@@ -540,6 +563,14 @@ class _RouterShellState extends State<RouterShell> {
           footer: [
             const SectionTitle('Wireless tools'),
             SfList(children: [
+              SfListRow(
+                title: 'Best channel',
+                subtitle: 'Find the quietest channel near you',
+                onTap: () => go(nav.openWifiFeature(channelsPage)),
+                icon: SfIcons.wifi,
+                hue: SfHue.teal,
+                trailing: SfIcon(SfIcons.chevronRight, color: c.muted, size: 18),
+              ),
               for (final spec in Features.all.where((s) => s.group == Features.wifi && s.id != 'wireless'))
                 SfListRow(
                   title: spec.title,
@@ -617,6 +648,12 @@ class _RouterShellState extends State<RouterShell> {
                 () => go(nav.openMore(const MoreRouterPages(RouterWebUi.untangled)))),
           ExtraEntry('Router pages', 'Advanced settings (LuCI)', 'Every OpenWrt setting',
               () => go(nav.openMore(const MoreRouterPages(RouterWebUi.luci)))),
+          ExtraEntry('Tools', 'Speed test', 'How fast your internet is, measured live',
+              () => go(nav.openMore(const MoreSpeedTest()))),
+          ExtraEntry('Tools', 'App store', 'Add features to your router',
+              () => go(nav.openMore(const MoreAppStore()))),
+          ExtraEntry('Tools', 'Backup and restore', 'Save all router settings to this phone',
+              () => go(nav.openMore(const MoreBackup()))),
           ExtraEntry('Tools', 'Diagnostics', 'Ping, trace route and DNS lookup from the router',
               () => go(nav.openMore(const MoreDiagnostics()))),
           ExtraEntry('App', 'Settings', 'AdGuard address, security, forget this router', () => go(nav.openMore(const MoreSettings()))),
@@ -694,6 +731,12 @@ class _RouterShellState extends State<RouterShell> {
     });
   }
 
+  /// Records a one-off router action (backup, restore, software) in the Activity log.
+  void _logActivity(String title, String result) => unawaited(container.activityStore
+      .add(ActivityEntry(
+          time: DateTime.now().millisecondsSinceEpoch, router: currentProfile.name, title: title, result: result, lines: const []))
+      .catchError((_) {}));
+
   Widget _morePage(MorePage page) {
     switch (page) {
       case MoreFeature(:final id):
@@ -732,6 +775,26 @@ class _RouterShellState extends State<RouterShell> {
         return AllDevicesScreen(store: container.deviceCache);
       case MoreDiagnostics():
         return DiagnosticsScreen(run: (tool, host) => runDiagnostic(isDemo ? null : reader, tool, host));
+      case MoreSpeedTest():
+        return SpeedTestScreen(
+          demo: isDemo,
+          newTest: () => SpeedTest(isDemo ? DemoSpeedTransport() : CloudflareSpeedTransport()),
+        );
+      case MoreAppStore():
+        return AppStoreScreen(
+          backend: isDemo ? DemoStoreBackend() : RouterStoreBackend(toolbox, reader),
+          onOpenFeature: openFeature,
+          onActivity: _logActivity,
+        );
+      case MoreBackup():
+        return BackupScreen(
+          toolbox: toolbox,
+          store: container.backupStore,
+          routerId: currentProfile.id,
+          routerName: currentProfile.name,
+          onRestarting: () => setState(() => isReconnecting = true),
+          onActivity: _logActivity,
+        );
       case MoreSettings():
         return SettingsScreen(
           profile: currentProfile,

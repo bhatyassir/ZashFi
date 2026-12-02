@@ -34,7 +34,8 @@ class DemoMode {
   /// Pages under More that need a real router are closed in demo mode.
   static bool pageAvailable(MorePage page) => switch (page) {
         MoreFeature() || MoreDiagnostics() || MoreAbout() || MoreActivity() || MoreAllDevices() => true,
-        MoreRouterPages() || MoreSettings() => false,
+        MoreSpeedTest() || MoreAppStore() => true,
+        MoreRouterPages() || MoreSettings() || MoreBackup() => false,
       };
 }
 
