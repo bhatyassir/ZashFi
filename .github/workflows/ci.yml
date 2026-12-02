@@ -56,3 +56,57 @@ jobs:
           name: zashfi-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
+
+  # Every push to a branch also refreshes one "Preview build" on the Releases page, so the
+  # latest app can be installed straight from a phone. It installs next to the real app as
+  # "ZashFi Preview" (com.shaazifi.app.v2.preview) and each new one installs over the last.
+  preview:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: preview-release
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Build preview APK
+        env:
+          ZASHFI_PREVIEW: "1"
+        run: |
+          flutter pub get
+          flutter build apk --release --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk ZashFi-Preview.apk
+
+      - name: Publish the preview on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          notes="Test build from \`$BRANCH\` at $short (run #${{ github.run_number }}), $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          Tap **ZashFi-Preview.apk** below to install. It shows up as \"ZashFi Preview\" next to your normal ZashFi, and the next preview installs over this one.
+
+          Not a release: it is replaced on every push."
+          gh release delete preview --cleanup-tag --yes 2>/dev/null || true
+          gh release create preview ZashFi-Preview.apk \
+            --title "Preview build ($BRANCH, $short)" \
+            --notes "$notes" \
+            --prerelease \
+            --target "$GITHUB_SHA"

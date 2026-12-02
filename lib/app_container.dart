@@ -15,6 +15,7 @@ import 'feature/home/home_repository.dart';
 import 'feature/router/frequent_features.dart';
 import 'feature/settings/router_settings_handler.dart';
 import 'feature/toolkit/backup_store.dart';
+import 'feature/web/ui/nav_styles.dart';
 import 'feature/widget/router_widget.dart';
 
 /// Hand-written dependency container (no DI framework), as in the Kotlin app.
@@ -84,6 +85,7 @@ class AppContainer {
   late final BackupStore backupStore = BackupStore(getApplicationSupportDirectory);
   late final DeviceCacheStore deviceCache = DeviceCacheStore(store);
   late final ThemeStore themeStore = ThemeStore(store);
+  late final NavStyleStore navStyle = NavStyleStore(store);
   late final WidgetStore widgetStore = WidgetStore(store, push: pushWidget);
   late final FeatureUsageStore featureUsage = FeatureUsageStore(store);
   late final AlertSettings alertSettings = AlertSettings(store);

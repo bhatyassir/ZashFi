@@ -58,3 +58,13 @@ keyPassword=...
 
 `flutter build apk --release` then signs with that key. Without the file, release builds are
 signed with the debug key, which is fine for testing but cannot update a published install.
+
+## Preview builds (for testing on a phone)
+
+Every push to a branch, once CI passes, replaces one pre-release called **Preview build** on the
+Releases page with a fresh `ZashFi-Preview.apk`. Open it on the phone and tap the APK to install.
+
+- It installs as a separate app, **ZashFi Preview** (`com.shaazifi.app.v2.preview`), so it never
+  replaces the normal app.
+- It is signed with `android/app/preview.keystore`, a throwaway key kept in the repo on purpose so
+  every preview installs over the last one. It is not the release key and signs nothing else.

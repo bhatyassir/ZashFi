@@ -48,6 +48,7 @@ import '../../toolkit/ui/channel_screen.dart';
 import '../../toolkit/ui/speed_test_screen.dart';
 import '../router_web_pages.dart';
 import '../shell_nav.dart';
+import 'nav_styles.dart';
 import 'router_web_view.dart';
 
 /// The Wi-Fi tab's channel advisor page id.
@@ -374,7 +375,9 @@ class _RouterShellState extends State<RouterShell> {
     final dark = themeStore.current.value.isDark(MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     final trafficHolder = holderFor(Features.byId('bandwidth')!);
 
-    return Watch<LoadState<DeviceList>>(devicesHolder.state, (context, devicesState) {
+    return ValueListenableBuilder<NavStyle>(
+        valueListenable: container.navStyle.current,
+        builder: (context, style, _) => Watch<LoadState<DeviceList>>(devicesHolder.state, (context, devicesState) {
       final deviceList = loadedValue(devicesState);
       return KnownDevices(
         devices: deviceList?.devices ?? const [],
@@ -397,13 +400,19 @@ class _RouterShellState extends State<RouterShell> {
                     dark: dark,
                     onSwitch: signOut,
                     onTheme: () => themeStore.set(dark ? ThemeChoice.light : ThemeChoice.dark),
-                    menu: isDemo
-                        ? [TopBarAction('Leave the demo', signOut, destructive: true)]
-                        : [
-                            TopBarAction('Reconnect', () => setState(() => isReconnecting = true)),
-                            TopBarAction('Sign out', signOut, destructive: true),
-                          ],
+                    menu: [
+                      TopBarAction('Navigation style', () => showNavStylePicker(context, container.navStyle)),
+                      if (isDemo) TopBarAction('Leave the demo', signOut, destructive: true),
+                      if (!isDemo) TopBarAction('Reconnect', () => setState(() => isReconnecting = true)),
+                      if (!isDemo) TopBarAction('Sign out', signOut, destructive: true),
+                    ],
                   ),
+                  if (style == NavStyle.carousel)
+                    CarouselStage(
+                      selected: destinationIndex(nav),
+                      onSelect: _goDestination,
+                      summaries: (i) => _summary(i, deviceList),
+                    ),
                   if (subTitle != null)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -413,12 +422,18 @@ class _RouterShellState extends State<RouterShell> {
                       ),
                     ),
                   Expanded(
-                    child: Watch<LoadState<FeatureView>>(
-                        trafficHolder.state, (context, ts) => _body(context, deviceList, loadedValue(ts), trafficHolder)),
+                    child: _framed(
+                      style,
+                      Watch<LoadState<FeatureView>>(
+                          trafficHolder.state, (context, ts) => _body(context, deviceList, loadedValue(ts), trafficHolder)),
+                    ),
                   ),
                 ]),
               ),
-              bottomNavigationBar: SfBottomBar(
+              bottomNavigationBar: switch (style) {
+                NavStyle.carousel => null,
+                NavStyle.crown => CrownBar(selected: destinationIndex(nav), onSelect: _goDestination),
+                NavStyle.tabs => SfBottomBar(
                 items: [
                   for (final tab in MainTab.values)
                     BottomBarItem(
@@ -436,11 +451,46 @@ class _RouterShellState extends State<RouterShell> {
                 selectedIndex: nav.tab.index,
                 onSelect: (i) => go(nav.select(MainTab.values[i])),
               ),
+              },
             ),
           ),
         ),
       );
-    });
+    }));
+  }
+
+  void _goDestination(int i) => go(shellDestinations[i].open(nav));
+
+  /// In the carousel the page sits on a sheet that slides up under the turntable.
+  Widget _framed(NavStyle style, Widget body) {
+    if (style != NavStyle.carousel) return body;
+    final c = SfTheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: c.isDark ? 0.4 : 0.08), blurRadius: 24, offset: const Offset(0, -6))],
+      ),
+      child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(26)), child: body),
+    );
+  }
+
+  /// The live line on each carousel card.
+  String? _summary(int i, DeviceList? devices) {
+    final online = devices?.devices.where((d) => d.online).length;
+    return switch (shellDestinations[i].label) {
+      'Home' => currentProfile.name,
+      'Devices' => online == null ? 'Who is online' : '$online online',
+      'Wi-Fi' => 'Networks, channel',
+      'AdGuard' => 'Ad blocking',
+      'Family' => 'Profiles, bedtimes',
+      'App Store' => 'Add-ons',
+      'Speed test' => 'Live speed',
+      'Diagnostics' => 'Ping, trace, DNS',
+      'Backup' => 'Save settings',
+      'Activity' => 'Recent changes',
+      'Settings' => 'App and router',
+      _ => 'Every feature',
+    };
   }
 
   String _origin2() {

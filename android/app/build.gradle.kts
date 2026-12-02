@@ -17,6 +17,11 @@ fun signingValue(env: String, prop: String): String? =
 val releaseStoreFile = signingValue("ZASHFI_KEYSTORE_FILE", "storeFile")
 val hasReleaseKey = releaseStoreFile != null && file(releaseStoreFile).exists()
 
+// Preview builds (ZASHFI_PREVIEW=1, made by CI for testing on a phone) install next to the real
+// app as "ZashFi Preview" and are signed with the throwaway preview.keystore in this folder, so
+// each new preview installs over the last one. That key signs nothing else.
+val isPreview = System.getenv("ZASHFI_PREVIEW") == "1"
+
 android {
     namespace = "com.shaazifi.app"
     // Plugins (flutter_local_notifications, androidx.core 1.19) need API 37 to compile.
@@ -42,9 +47,17 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = if (isPreview) "ZashFi Preview" else "@string/app_name"
+        if (isPreview) applicationIdSuffix = ".preview"
     }
 
     signingConfigs {
+        create("preview") {
+            storeFile = file("preview.keystore")
+            storePassword = "zashfi-preview"
+            keyAlias = "preview"
+            keyPassword = "zashfi-preview"
+        }
         if (hasReleaseKey) {
             create("release") {
                 storeFile = file(releaseStoreFile!!)
@@ -60,7 +73,11 @@ android {
             // With no release key (a contributor's machine, a pull request in CI) the release
             // build falls back to the debug key so `flutter run --release` still works. The
             // release workflow refuses to publish such a build.
-            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = when {
+                isPreview -> signingConfigs.getByName("preview")
+                hasReleaseKey -> signingConfigs.getByName("release")
+                else -> signingConfigs.getByName("debug")
+            }
         }
     }
 }
