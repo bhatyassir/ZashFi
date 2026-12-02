@@ -103,7 +103,7 @@ workflow. One-time setup and steps: [docs/releasing.md](docs/releasing.md).
 ## Build
 
 This branch is the Flutter (Dart) version of the app. You need the Flutter SDK (3.50 or newer)
-and, for Android builds, the Android SDK with platform 36 and JDK 17 or newer:
+and, for Android builds, the Android SDK with platform 36 and JDK 21 or newer (release builds run Android lint, which needs 21):
 
 ```sh
 flutter pub get
