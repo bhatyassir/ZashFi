@@ -438,9 +438,13 @@ List<Widget> bandwidthPage(BuildContext context, FeatureView view, List<Device> 
 
 /// One entry of the "All features" list that is not a [FeatureSpec].
 class ExtraEntry {
-  const ExtraEntry(this.group, this.title, this.subtitle, this.onTap);
+  const ExtraEntry(this.group, this.title, this.subtitle, this.onTap, {this.icon, this.spotlight = false});
   final String group, title, subtitle;
   final VoidCallback onTap;
+  final SfIconData? icon;
+
+  /// Shown as the large card at the top of More.
+  final bool spotlight;
 }
 
 (SfIconData, SfHue) groupLook(String group) => switch (group) {
@@ -523,11 +527,18 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
     bool match(List<String> labels) => labels.any((l) => l.toLowerCase().contains(q));
     final specs = Features.all.where((s) => _allowed(s.id) && match([s.title, s.listSubtitle, s.group])).toList();
     final extras = widget.extras.where((e) => match([e.title, e.subtitle, e.group])).toList();
+    final spotlight = extras.where((e) => e.spotlight).toList();
     final quick = q.isEmpty ? widget.frequent.map(Features.byId).whereType<FeatureSpec>().toList() : const <FeatureSpec>[];
-    final groups = <String>{...Features.groups, ...extras.map((e) => e.group)}.toList();
+    // Tools first (they are the everyday ones), then the router's features, then app pages.
+    final extraGroups = extras.where((e) => !e.spotlight).map((e) => e.group).toSet();
+    final groups = <String>[
+      if (extraGroups.contains('Tools')) 'Tools',
+      ...Features.groups,
+      ...extraGroups.where((g) => g != 'Tools'),
+    ];
     final hidden = Features.all.where((s) => !_allowed(s.id)).length;
     final children = <Widget>[
-      PageHeading('All features', status: '${specs.length + extras.length} features', tone: PillTone.off),
+      PageHeading('More', status: '${specs.length + extras.length} features', tone: PillTone.off),
       SfField(
         controller: _filter,
         label: 'Find a feature',
@@ -537,45 +548,38 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
         },
       ),
       if (specs.isEmpty && extras.isEmpty) const Note('No features match your search.'),
+      for (final e in spotlight) _SpotlightCard(entry: e),
       if (quick.isNotEmpty) ...[
-        const Padding(padding: EdgeInsets.only(top: 6), child: SectionTitle('Frequently used')),
-        for (final pair in quick.chunked(2))
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _quickTile(context, pair[0])),
-              const SizedBox(width: 8),
-              Expanded(child: pair.length > 1 ? _quickTile(context, pair[1]) : const SizedBox.shrink()),
-            ]),
-          ),
+        const _GroupHeader('Frequently used', SfHue.slate),
+        _CardGrid([
+          for (final s in quick)
+            _FeatureCard(
+              title: s.title,
+              subtitle: s.listSubtitle,
+              icon: featureIcon(s.id) ?? groupLook(s.group).$1,
+              hue: groupLook(s.group).$2,
+              onTap: () => widget.onOpenFeature(s.id),
+            ),
+        ]),
       ],
     ];
     for (final group in groups) {
       final gs = specs.where((s) => s.group == group).toList();
-      final ge = extras.where((e) => e.group == group).toList();
+      final ge = extras.where((e) => e.group == group && !e.spotlight).toList();
       if (gs.isEmpty && ge.isEmpty) continue;
       final (groupIcon, hue) = groupLook(group);
-      children.add(Padding(padding: const EdgeInsets.only(top: 6), child: SectionTitle(group)));
-      children.add(SfList(children: [
-        for (final e in ge.where((e) => e.group == Features.protection))
-          SfListRow(title: e.title, subtitle: e.subtitle, icon: groupIcon, hue: hue, onTap: e.onTap, trailing: chevron(context)),
+      children.add(_GroupHeader(group, hue));
+      children.add(_CardGrid([
         for (final s in gs)
-          SfListRow(
+          _FeatureCard(
             title: s.title,
             subtitle: s.listSubtitle,
             icon: featureIcon(s.id) ?? groupIcon,
             hue: hue,
             onTap: () => widget.onOpenFeature(s.id),
-            trailing: chevron(context),
           ),
-        for (final e in ge.where((e) => e.group != Features.protection))
-          SfListRow(
-            title: e.title,
-            subtitle: e.subtitle,
-            icon: _extraIcon(e.title) ?? groupIcon,
-            hue: hue,
-            onTap: e.onTap,
-            trailing: chevron(context),
-          ),
+        for (final e in ge)
+          _FeatureCard(title: e.title, subtitle: e.subtitle, icon: e.icon ?? _extraIcon(e.title) ?? groupIcon, hue: hue, onTap: e.onTap),
       ]));
     }
     if (hidden > 0) {
@@ -587,34 +591,141 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
       child: SingleChildScrollView(
         controller: widget.scrollController,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        child: Gap(spacing: 10, children),
+        child: Gap(spacing: 12, children),
       ),
     );
   }
+}
 
-  Widget _quickTile(BuildContext context, FeatureSpec spec) {
+/// Pebble cards: round corners, no border, a soft fill of the section's colour.
+const _pebble = 24.0;
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.text, this.hue);
+  final String text;
+  final SfHue hue;
+  @override
+  Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final (groupIcon, hue) = groupLook(spec.group);
+    final (fg, _) = hue.colors(c);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: c.ink)),
+      ]),
+    );
+  }
+}
+
+/// Two cards a row on a phone, three on a wider screen, all the same height.
+class _CardGrid extends StatelessWidget {
+  const _CardGrid(this.cards);
+  final List<Widget> cards;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final columns = box.maxWidth >= 600 ? 3 : 2;
+        const gap = 10.0;
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final card in cards) SizedBox(width: width, height: 128, child: card),
+        ]);
+      });
+}
+
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({required this.title, required this.subtitle, required this.icon, required this.hue, required this.onTap});
+  final String title, subtitle;
+  final SfIconData icon;
+  final SfHue hue;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = SfTheme.of(context);
+    final (fg, bg) = hue.colors(c);
     return Semantics(
       button: true,
-      label: 'Open ${spec.title}',
+      label: 'Open $title',
       child: Material(
-        color: c.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: BorderSide(color: c.line)),
+        color: bg,
+        borderRadius: BorderRadius.circular(_pebble),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(13),
-          onTap: () => widget.onOpenFeature(spec.id),
+          onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Gap(spacing: 10, crossAxisAlignment: CrossAxisAlignment.start, [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                HueTile(icon: featureIcon(spec.id) ?? groupIcon, hue: hue, size: 35),
-                SfIcon(SfIcons.chevronRight, size: 15, color: c.muted),
-              ]),
-              Text(spec.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: c.ink)),
-              Text(spec.listSubtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+            padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                child: SfIcon(icon, size: 19, color: fg),
+              ),
+              const Spacer(),
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.ink, fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SfText.sub.copyWith(color: c.muted, fontSize: 12.5, height: 16 / 12.5)),
             ]),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The large card at the top of More (the App Store).
+class _SpotlightCard extends StatelessWidget {
+  const _SpotlightCard({required this.entry});
+  final ExtraEntry entry;
+  @override
+  Widget build(BuildContext context) {
+    final c = SfTheme.of(context);
+    return Semantics(
+      button: true,
+      label: 'Open ${entry.title}',
+      child: Material(
+        color: c.accent,
+        borderRadius: BorderRadius.circular(_pebble + 4),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: entry.onTap,
+          child: Stack(children: [
+            Positioned(
+              right: -34,
+              top: -30,
+              child: Opacity(opacity: 0.1, child: SfIcon(entry.icon ?? SfIcons.bag, size: 150, color: c.accentInk)),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: c.accentInk.withValues(alpha: 0.18), shape: BoxShape.circle),
+                  child: SfIcon(entry.icon ?? SfIcons.bag, size: 24, color: c.accentInk),
+                ),
+                const SizedBox(height: 14),
+                Text(entry.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: c.accentInk)),
+                const SizedBox(height: 4),
+                Text(entry.subtitle, style: SfText.sub.copyWith(color: c.accentInk.withValues(alpha: 0.85))),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
+                  child: Text('Browse add-ons', style: TextStyle(color: c.accent, fontWeight: FontWeight.w700, fontSize: 14)),
+                ),
+              ]),
+            ),
+          ]),
         ),
       ),
     );

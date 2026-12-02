@@ -535,7 +535,7 @@ class Features {
           await r.uci('ksmbd', required: false), await r.uci('samba4', required: false));
     }),
 
-    FeatureSpec('software', system, 'Software', 'Installed packages', 'software',
+    FeatureSpec('software', system, 'Software', 'Installed packages and add-ons', 'software',
         demo: _demo('Programs installed on the router.', const ViewPill('312 packages', PillTone.off), [
           ViewSection('Useful extras', [_row('vnstat', '', const ViewPill('Installed', PillTone.ok))])
         ]), load: (r, _) async {

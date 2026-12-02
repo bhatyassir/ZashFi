@@ -25,37 +25,42 @@ class SfColors {
   bool get isDark => bg.computeLuminance() < 0.3;
 }
 
+/// "Halo" palette: soft violet-leaning neutrals and a calm indigo brand, light first with a
+/// matching dark theme. Green is kept only for "online / OK" status, never as the brand colour,
+/// so ZashFi no longer reads as a sibling of mint-on-black router tools.
+/// Source: concepts/zashfi-halo-identity.html (token table), with the brand toned down a step
+/// to be easier on the eyes.
 class SfTokens {
   static const light = SfColors(
-    bg: Color(0xFFEDF2EE),
-    surface: Color(0xFFFBFDFA),
-    sunk: Color(0xFFEDF4EE),
-    ink: Color(0xFF17271E),
-    muted: Color(0xFF455E50),
-    line: Color(0xFFCCD9CF),
-    accent: Color(0xFF14623C),
+    bg: Color(0xFFF3F2F7),
+    surface: Color(0xFFFFFFFF),
+    sunk: Color(0xFFEAE8F1),
+    ink: Color(0xFF191830),
+    muted: Color(0xFF5E5B75),
+    line: Color(0xFFDDDAE8),
+    accent: Color(0xFF4F4FC4),
     accentInk: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFFDCEEE1),
-    warn: Color(0xFF825018),
-    warnSoft: Color(0xFFF8EBD7),
-    bad: Color(0xFF99382F),
-    badSoft: Color(0xFFF9E6E2),
+    accentSoft: Color(0xFFE6E5F8),
+    warn: Color(0xFF9A5B00),
+    warnSoft: Color(0xFFFAEEDB),
+    bad: Color(0xFFB83838),
+    badSoft: Color(0xFFF9E4E4),
   );
 
   static const dark = SfColors(
-    bg: Color(0xFF101513),
-    surface: Color(0xFF171F1B),
-    sunk: Color(0xFF121A16),
-    ink: Color(0xFFEDF4EC),
-    muted: Color(0xFFA1B0A6),
-    line: Color(0xFF2A3830),
-    accent: Color(0xFF83E3AD),
-    accentInk: Color(0xFF0B2214),
-    accentSoft: Color(0xFF20392B),
-    warn: Color(0xFFF3C47A),
-    warnSoft: Color(0xFF392D20),
-    bad: Color(0xFFFF9E96),
-    badSoft: Color(0xFF3D2826),
+    bg: Color(0xFF121120),
+    surface: Color(0xFF1C1A2E),
+    sunk: Color(0xFF24223A),
+    ink: Color(0xFFEEEDF7),
+    muted: Color(0xFFA3A0BC),
+    line: Color(0xFF2C2A44),
+    accent: Color(0xFFA9ABF5),
+    accentInk: Color(0xFF15142A),
+    accentSoft: Color(0xFF2B2A52),
+    warn: Color(0xFFF2C06A),
+    warnSoft: Color(0xFF3A3020),
+    bad: Color(0xFFFF9A9A),
+    badSoft: Color(0xFF3D2430),
   );
 }
 
@@ -74,14 +79,14 @@ enum PillTone { ok, warn, bad, off }
 /// ports), so screens are easier to scan. Each hue has a strong colour (icon, text) and a
 /// soft one (tile background), for light and dark themes.
 enum SfHue {
-  green(0xFF14623C, 0xFFDCEEE1, 0xFF83E3AD, 0xFF20392B),
-  blue(0xFF245C8C, 0xFFE3EDF9, 0xFF99C8F1, 0xFF223343),
-  violet(0xFF634A9C, 0xFFEEE7F9, 0xFFC2B1EE, 0xFF302842),
-  orange(0xFF825018, 0xFFF8EBD7, 0xFFF3C47A, 0xFF392D20),
-  pink(0xFFB8336A, 0xFFF8DDE9, 0xFFF08AB4, 0xFF3A1A29),
-  teal(0xFF0E7C86, 0xFFD5EEF0, 0xFF5CCBD4, 0xFF12313A),
-  red(0xFF99382F, 0xFFF9E6E2, 0xFFFF9E96, 0xFF3D2826),
-  slate(0xFF4B5B66, 0xFFE2E8EC, 0xFFA9B7C0, 0xFF222C31);
+  green(0xFF1F8A5B, 0xFFDDF3E7, 0xFF6FD6A2, 0xFF1D3530),
+  blue(0xFF2F64A8, 0xFFE2ECF8, 0xFF9CC3F0, 0xFF1F2B45),
+  violet(0xFF6A4BB0, 0xFFEDE6FA, 0xFFC4B2F2, 0xFF2D2648),
+  orange(0xFF9A5B00, 0xFFFAEEDB, 0xFFF2C06A, 0xFF3A3020),
+  pink(0xFFB33C72, 0xFFF8E1EC, 0xFFF08DB8, 0xFF3A1F33),
+  teal(0xFF1D7480, 0xFFDDF0F2, 0xFF72CBD3, 0xFF1A3140),
+  red(0xFFB83838, 0xFFF9E4E4, 0xFFFF9A9A, 0xFF3D2430),
+  slate(0xFF55536E, 0xFFE9E8F0, 0xFFB1AECB, 0xFF26243A);
 
   const SfHue(this.lightFg, this.lightBg, this.darkFg, this.darkBg);
   final int lightFg, lightBg, darkFg, darkBg;

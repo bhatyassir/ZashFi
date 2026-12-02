@@ -116,7 +116,7 @@ flutter build apk --release
 The code is laid out like the Kotlin app it replaces: `lib/core` (connection core: address
 guard, certificate pinning, ubus and AdGuard clients, sessions and secrets), `lib/feature`
 (one folder per feature, with its screens under `ui/`) and `lib/ui` (theme and shared widgets).
-The few Android-only pieces (screenshot blocking, the gateway address, Quick Settings tiles,
+The few Android-only pieces (the gateway address, Quick Settings tiles,
 the home-screen widget) live in `android/app/src/main/kotlin` and talk to Dart over the
 `com.shaazifi.app/native` channel.
 

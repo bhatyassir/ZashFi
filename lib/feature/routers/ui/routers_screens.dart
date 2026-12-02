@@ -333,7 +333,6 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(NativeBridge.holdSecure());
     _setup();
   }
 
@@ -376,7 +375,6 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(NativeBridge.releaseSecure());
     _user.dispose();
     _password.dispose();
     super.dispose();
