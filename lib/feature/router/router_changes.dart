@@ -505,6 +505,9 @@ class SafeChangeRunner {
     final previous = file.previous ?? SpeedLimits.render(const []);
     try {
       await _writer.send('file', 'write', {'path': file.path, 'data': file.content});
+    } on UbusAccessDenied {
+      return const ChangeFailed("The router's permission list doesn't let the app save this yet. "
+          'Install the updated ZashFi permission file on the router once.');
     } on IOException catch (e) {
       return ChangeFailed(_describe(e));
     }

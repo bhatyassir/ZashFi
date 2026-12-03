@@ -154,6 +154,9 @@ class Capabilities {
   bool ubus(String obj, String fn) => _allowed('ubus', obj, fn);
   bool uciRead(String config) => _allowed('uci', config, 'read');
 
+  /// rpcd file permissions: [fn] is read, write or exec; for exec, [path] is the full command line.
+  bool file(String path, String fn) => _allowed('file', path, fn);
+
   /// False only when the ACL is known and lacks what the feature needs.
   bool feature(String id) {
     final need = _needs[id];

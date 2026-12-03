@@ -94,7 +94,14 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
       else if (!state!.supported)
         Text("This router's firewall is too old for speed limits. They need OpenWrt 22.03 or newer.",
             style: SfText.sub.copyWith(color: c.muted))
-      else ...[
+      else if (state.needsPermission) ...[
+        Text(
+            "One-time setup: the router's permission list doesn't let the app save speed limits yet. "
+            "Install the updated ZashFi permission file on the router once, then come back here.",
+            style: SfText.sub.copyWith(color: c.muted)),
+        Text('It adds: write ${SpeedLimits.path} and run /sbin/fw4 check.',
+            style: SfText.mono.copyWith(color: c.muted, fontSize: 11.5)),
+      ] else ...[
         if (state.offloading) ...[
           SfBanner("Limits won't hold yet: fast forwarding (flow offloading) is on, so traffic skips them. Turn it off first.",
               background: c.warnSoft, foreground: c.warn),

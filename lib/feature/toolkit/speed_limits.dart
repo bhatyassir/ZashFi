@@ -1,3 +1,4 @@
+import '../router/phase3.dart';
 import '../router/router_changes.dart';
 import '../router/router_reader.dart';
 
@@ -39,7 +40,16 @@ class SpeedLimit {
 /// What the router has for speed limits.
 class SpeedLimitState {
   const SpeedLimitState(
-      {required this.supported, this.limits = const [], this.offloading = false, this.fileText, this.firewallDefaults});
+      {required this.supported,
+      this.limits = const [],
+      this.offloading = false,
+      this.fileText,
+      this.firewallDefaults,
+      this.needsPermission = false});
+
+  /// The router's permission list (rpcd ACL) doesn't let this login write the rules file or
+  /// run `fw4 check` yet: the updated permission file has to be installed once.
+  final bool needsPermission;
 
   /// False when the router has no fw4 firewall (very old OpenWrt), so limits can't work.
   final bool supported;
@@ -183,18 +193,25 @@ class SpeedLimits {
 
   /// Reads the file (null when there is none) and the firewall settings.
   static Future<SpeedLimitState> load(RouterReader reader) async {
-    final supported = await reader.exec(check.$1, check.$2) != null;
-    if (!supported) return SpeedLimitState.unsupported;
-    final text = await reader.readFile(path);
+    final acl = await reader.optional('session', 'access');
+    final caps = acl == null ? null : Capabilities.parse(acl);
+    final allowed = caps == null ||
+        (caps.file(path, 'write') && caps.file(path, 'read') && caps.file('${check.$1} ${check.$2.join(' ')}', 'exec'));
+    final text = allowed ? await reader.readFile(path) : null;
     final fw = await reader.uci('firewall', required: false);
-    return parse(text, fw, supported: true);
+    return parse(text, fw, supported: true, needsPermission: !allowed);
   }
 
-  static SpeedLimitState parse(String? text, UciConfig? firewall, {bool supported = true}) {
+  static SpeedLimitState parse(String? text, UciConfig? firewall, {bool supported = true, bool needsPermission = false}) {
     final fwDefaults = firewall?.ofType('defaults').firstOrNull;
     final offloading = (fwDefaults?.flag('flow_offloading') ?? false) || (fwDefaults?.flag('flow_offloading_hw') ?? false);
     return SpeedLimitState(
-        supported: supported, limits: parseFile(text), offloading: offloading, fileText: text, firewallDefaults: fwDefaults?.id);
+        supported: supported,
+        limits: parseFile(text),
+        offloading: offloading,
+        fileText: text,
+        firewallDefaults: fwDefaults?.id,
+        needsPermission: needsPermission);
   }
 
   static String mbpsText(double mbps) =>

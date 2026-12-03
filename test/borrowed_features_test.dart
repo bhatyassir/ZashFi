@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zashfi/feature/home/home_repository.dart';
+import 'package:zashfi/feature/router/phase3.dart';
 import 'package:zashfi/feature/router/router_changes.dart';
 import 'package:zashfi/feature/router/router_reader.dart';
 import 'package:zashfi/feature/routers/router_discovery.dart';
@@ -145,6 +146,21 @@ void main() {
       bool exec(String c, List<String> p) => RouterWriter.isAllowedWrite('file', 'exec', {'command': c, 'params': p});
       expect(exec('/sbin/fw4', ['check']), isTrue);
       expect(exec('/sbin/fw4', ['flush']), isFalse);
+    });
+
+    test('the router permission list is read for the rules file', () {
+      final old = Capabilities.parse({
+        'file': {'/usr/bin/nslookup *': ['exec']},
+      });
+      expect(old.file(SpeedLimits.path, 'write'), isFalse);
+      final updated = Capabilities.parse({
+        'file': {
+          SpeedLimits.path: ['read', 'write'],
+          '/sbin/fw4 check': ['exec'],
+        },
+      });
+      expect(updated.file(SpeedLimits.path, 'write'), isTrue);
+      expect(updated.file('/sbin/fw4 check', 'exec'), isTrue);
     });
 
     test('offloading can only be turned off', () {
