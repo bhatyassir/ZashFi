@@ -4,6 +4,7 @@ import '../../core/ubus/ubus_client.dart';
 import '../../core/util/json.dart';
 import '../home/home_parsers.dart';
 import '../home/home_repository.dart';
+import '../toolkit/temperature.dart';
 import 'diagnostics.dart';
 import 'wifi_radio.dart';
 
@@ -102,7 +103,7 @@ class RouterReader {
   /// UCI configs the feature screens may read. `uci get` only.
   static const uciConfigs = {
     'dhcp', 'firewall', 'network', 'ddns', 'mwan3', 'upnpd', 'sqm', 'openvpn', //
-    'system', 'uhttpd', 'minidlna', 'ksmbd', 'samba4', 'adblock', 'banip',
+    'system', 'uhttpd', 'minidlna', 'ksmbd', 'samba4', 'adblock', 'banip', 'nft-qos',
   };
 
   static const _fixedReads = {
@@ -154,7 +155,7 @@ class RouterReader {
         return args.length == 1 && config != null && uciConfigs.contains(config);
       case 'file read':
         final path = asStr(args['path']);
-        return args.length == 1 && path != null && fileReads.contains(path);
+        return args.length == 1 && path != null && (fileReads.contains(path) || Temperatures.isAllowedPath(path));
       case 'file exec':
         final command = asStr(args['command']);
         final raw = asArr(args['params']);

@@ -10,6 +10,7 @@ import '../../../ui/theme/theme.dart';
 import '../../devices/devices.dart';
 import '../../router/feature_models.dart';
 import '../../router/phase3.dart';
+import '../../toolkit/temperature.dart';
 import '../home_models.dart';
 import '../home_parsers.dart';
 import '../home_state.dart';
@@ -183,6 +184,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   : MetricTile('Uptime', d.uptimeText)),
         ]),
         if (showTemp) Text('Uptime ${d.uptimeText}', style: SfText.sub.copyWith(color: c.muted)),
+        if (showTemp && cpuTemperature / 1000.0 >= RouterTemperature.warmAt)
+          Builder(builder: (context) {
+            final t = RouterTemperature([TempSensor('Processor', cpuTemperature / 1000.0)]);
+            final hot = t.level == TempLevel.hot;
+            return SfBanner(t.advice, background: hot ? c.badSoft : c.warnSoft, foreground: hot ? c.bad : c.warn);
+          }),
       ]),
       SfCard(spacing: 4, children: [
         Row(children: [

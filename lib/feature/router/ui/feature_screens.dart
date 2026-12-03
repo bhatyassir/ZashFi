@@ -14,6 +14,8 @@ import '../features.dart';
 import '../phase3.dart';
 import '../phase4.dart';
 import '../router_changes.dart';
+import '../../toolkit/ui/wifi_access_card.dart';
+import '../../toolkit/wifi_access.dart';
 import 'network_picture_view.dart';
 import 'traffic_widgets.dart';
 
@@ -825,9 +827,13 @@ class WifiNetworkScreen extends StatelessWidget {
     required this.onSignInAgain,
     required this.changes,
     required this.onDevice,
+    this.phoneMac,
   });
   final LoadHolder<FeatureView> holder;
   final WifiNetworkKey networkKey;
+
+  /// This phone's hardware address, when it is one of the router's devices.
+  final String? phoneMac;
   final DeviceList? devices;
   final VoidCallback onSignInAgain;
   final ChangeController? changes;
@@ -886,6 +892,18 @@ class WifiNetworkScreen extends StatelessWidget {
                     );
                   }),
             ]),
+            if (network.key.section != null)
+              WifiAccessCard(
+                access: WifiAccess(
+                    section: network.key.section!,
+                    networkName: network.name,
+                    mode: WifiAccessMode.parse(network.macfilter),
+                    list: WifiAccessChanges.normalise(network.maclist)),
+                devices: devices,
+                changes: changes,
+                phoneMac: phoneMac,
+                phoneOnThisNetwork: phoneMac != null && (clients?.contains(phoneMac) ?? false),
+              ),
             const SectionTitle('Network settings'),
             SfList(children: [
               if (settings?.form != null && changes != null)

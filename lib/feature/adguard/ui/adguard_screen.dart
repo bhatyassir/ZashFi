@@ -38,8 +38,12 @@ class AdGuardScreen extends StatefulWidget {
     this.onSaveAddress,
     this.onOpenPage,
     this.savedPassword,
+    this.extra,
   });
   final AdGuardStateHolder stateHolder;
+
+  /// An extra card under Protection, built from AdGuard's status (e.g. "Use AdGuard for every device").
+  final Widget Function(AdGuardStatus status)? extra;
   final ValueChanged<AdGuardQueryEntry> onOpenQueryLog;
   final bool showAddressForm;
   final String initialHost, initialPort, initialProtocol;
@@ -297,6 +301,7 @@ class _AdGuardScreenState extends State<AdGuardScreen> {
                   onSafeBrowsingToggle: h.requestSafeBrowsingToggle,
                   onOpenQueryLog: widget.onOpenQueryLog,
                   onOpenPage: widget.onOpenPage ?? (_) {},
+                  extra: widget.extra,
                 ),
             }),
       ),
@@ -452,8 +457,10 @@ class AdGuardDashboardContent extends StatefulWidget {
     required this.onSafeBrowsingToggle,
     required this.onOpenQueryLog,
     required this.onOpenPage,
+    this.extra,
   });
   final AdGuardDashboard dashboard;
+  final Widget Function(AdGuardStatus status)? extra;
   final AdGuardRepository repository;
   final ValueChanged<bool> onProtectionToggle, onSafeBrowsingToggle;
   final VoidCallback onPauseTenMinutes;
@@ -533,6 +540,7 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
           Text('Paused for ${status.protectionDisabledDurationMs ~/ 60000} more minutes', style: SfText.sub.copyWith(color: c.warn)),
         if (status.protectionEnabled) PageLink('Pause 10 min', onTap: widget.onPauseTenMinutes),
       ]),
+      if (widget.extra != null) widget.extra!(status),
       Gap(spacing: 8, [
         Text(statsEnabled ? d.statsConfig.periodLabel : 'Statistics off', style: SfText.sub.copyWith(color: c.muted)),
         _pair(

@@ -15,7 +15,9 @@ import '../../quick/quick_action.dart';
 import '../../settings/ui/settings_screens.dart' show appName;
 import '../../web/ui/router_shell.dart';
 import '../add_router_state.dart';
+import '../router_discovery.dart';
 import '../router_display.dart';
+import 'find_router_sheet.dart';
 
 /// Candidate addresses for "Find the router on this Wi-Fi": the gateway first, then 192.168.1.1.
 Future<List<String>> gatewayCandidates() async {
@@ -188,9 +190,17 @@ class _RoutersScreenState extends State<RoutersScreen> {
                     child: TextButton(
                         onPressed: widget.onTryDemo, child: const Text('Try the demo (sample data, no router needed)'))),
               GhostButton('Add a router by address', onPressed: () => _openAdd('', 'My Router')),
-              PrimaryButton('Find the router on this Wi-Fi', onPressed: () async {
-                final list = await gatewayCandidates();
-                if (mounted) await _openAdd(list.isEmpty ? 'https://192.168.1.1' : list.first, 'Home Gateway');
+              PrimaryButton('Find my router', onPressed: () async {
+                final gw = await NativeBridge.gatewayAddress();
+                if (!context.mounted) return;
+                final found = await showFindRouterSheet(context, RouterDiscovery(IoDiscoveryNet(), gateway: gw));
+                if (!mounted) return;
+                if (found != null) {
+                  await _openAdd(found.address, found.name == 'OpenWrt router' ? 'Home Gateway' : found.name);
+                } else {
+                  final list = await gatewayCandidates();
+                  if (mounted) await _openAdd(list.isEmpty ? 'https://192.168.1.1' : list.first, 'Home Gateway');
+                }
               }),
             ]),
           ),

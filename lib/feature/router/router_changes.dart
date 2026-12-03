@@ -8,6 +8,7 @@ import '../../core/util/json.dart';
 import '../home/home_parsers.dart';
 import '../home/home_repository.dart';
 import 'phase4.dart';
+import 'router_reader.dart' show sameList;
 import 'wifi_radio.dart';
 
 /*
@@ -87,6 +88,7 @@ class ChangePlan {
     this.extraServices = const [],
     this.longWait = false,
     this.checkInternet = false,
+    this.checkDns = false,
     this.ubusCall,
   });
   final String title;
@@ -105,6 +107,9 @@ class ChangePlan {
 
   /// After the change, the internet (WAN) must come back up with an address before the app keeps it.
   final bool checkInternet;
+
+  /// After the change, the router must still look up a name through its own DNS before the app keeps it.
+  final bool checkDns;
 
   /// A one-shot router action (service, password, reboot): runs once, no apply, no undo.
   final UbusCall? ubusCall;
@@ -151,6 +156,11 @@ class ChangeInternetNotBack extends ChangeOutcome {
   const ChangeInternetNotBack();
 }
 
+/// The router answered but could no longer look up names; the router undoes the change.
+class ChangeDnsNotWorking extends ChangeOutcome {
+  const ChangeDnsNotWorking();
+}
+
 class ChangeFailed extends ChangeOutcome {
   const ChangeFailed(this.message);
   final String message;
@@ -189,7 +199,11 @@ class RouterWriter {
 
   static final Map<String, ConfigRule> rules = {
     'dhcp': const ConfigRule(
-        addTypes: {'host'}, setOptions: {'mac', 'ip', 'name', 'start', 'limit', 'leasetime'}, deleteSections: true),
+        addTypes: {'host'},
+        setOptions: {'mac', 'ip', 'name', 'start', 'limit', 'leasetime', 'server', 'noresolv'},
+        addOptions: {'mac', 'ip', 'name'},
+        deleteSections: true,
+        deleteOptions: {'server', 'noresolv'}),
     'firewall': ConfigRule(
       addTypes: const {'rule', 'redirect'},
       setOptions: {..._firewallOptions, 'network', 'input', 'output', 'forward', 'masq', 'mtu_fix'},
@@ -199,9 +213,9 @@ class RouterWriter {
     ),
     'wireless': const ConfigRule(
       addTypes: {'wifi-iface'},
-      setOptions: {'disabled', 'ssid', 'key', 'channel', 'htmode', 'country', 'txpower'},
+      setOptions: {'disabled', 'ssid', 'key', 'channel', 'htmode', 'country', 'txpower', 'macfilter', 'maclist'},
       addOptions: {'device', 'mode', 'network', 'ssid', 'encryption', 'key'},
-      deleteOptions: {'txpower'},
+      deleteOptions: {'txpower', 'maclist'},
     ),
     'system': const ConfigRule(setOptions: {'hostname', 'zonename', 'timezone'}),
     'minidlna': const ConfigRule(setOptions: {'enabled'}),
@@ -211,7 +225,19 @@ class RouterWriter {
     'upnpd': const ConfigRule(setOptions: {'enabled', 'enable_upnp', 'enable_natpmp'}),
     'ddns': const ConfigRule(setOptions: {'enabled'}),
     'sqm': const ConfigRule(setOptions: {'enabled', 'download', 'upload'}),
+    // Per-device speed limits (nft-qos). The `default` section itself is never deleted.
+    'nft-qos': const ConfigRule(
+      addTypes: {'client'},
+      setOptions: {'limit_mac_enable', ..._qosClientOptions},
+      addOptions: _qosClientOptions,
+      deleteSections: true,
+    ),
   };
+
+  static const _qosClientOptions = {'hostname', 'macaddr', 'drate', 'urate', 'drunit', 'urunit'};
+
+  /// The DNS check run after a [ChangePlan.checkDns] change: one lookup through the router's own DNS.
+  static const dnsCheck = ('/usr/bin/nslookup', ['openwrt.org', '127.0.0.1']);
 
   static Set<String> get writableConfigs => rules.keys.toSet();
 
@@ -226,6 +252,8 @@ class RouterWriter {
     '/etc/init.d/minidlna restart',
     '/etc/init.d/minidlna stop',
     '/etc/init.d/minidlna enable',
+    '/etc/init.d/nft-qos restart',
+    '/etc/init.d/dnsmasq restart',
   };
 
   static bool isAllowedService(String command, List<String> params) =>
@@ -254,6 +282,9 @@ class RouterWriter {
         final section = str('section');
         if (section == null) return false;
         if (str('config') == 'network') return _networkSetAllowed(section, valueKeys);
+        if (str('config') == 'nft-qos' && valueKeys.contains('limit_mac_enable')) {
+          return section == 'default' && valueKeys.length == 1;
+        }
         return rule != null && rule.setOptions.containsAll(valueKeys);
       case 'uci add':
         final values = asObj(args['values']);
@@ -293,6 +324,7 @@ class RouterWriter {
               match['mode'] == 'sta';
         }
         if (rule == null || str('section') == null) return false;
+        if (str('config') == 'nft-qos' && str('section') == 'default') return false;
         if (_sameKeys(args, {'config', 'section'})) return rule.deleteSections;
         if (_sameKeys(args, {'config', 'section', 'option'})) return rule.deleteOptions.contains(str('option'));
         return false;
@@ -319,6 +351,7 @@ class RouterWriter {
         final params = rawParams.cast<String>();
         if (!_sameKeys(args, {'command', 'params'})) return false;
         if (isAllowedService(command, params)) return true;
+        if (command == dnsCheck.$1 && sameList(params, dnsCheck.$2)) return true;
         if (command == '/usr/bin/etherwake' || command == '/usr/bin/ether-wake') {
           return params.length == 3 && params[0] == '-i' && params[1] == 'br-lan' && _mac.hasMatch(params[2]);
         }
@@ -437,6 +470,7 @@ class SafeChangeRunner {
       }
       if (reachable) {
         if (plan.checkInternet && !await _internetCameBack()) return const ChangeInternetNotBack();
+        if (plan.checkDns && !await _dnsWorks()) return const ChangeDnsNotWorking();
         try {
           await _writer.send('uci', 'confirm', {});
           return const ChangeKept();
@@ -455,6 +489,22 @@ class SafeChangeRunner {
       try {
         final wan = HomeParsers.parseWan(await _writer.send('network.interface', 'dump', {}));
         if (wan.up && wan.ipv4 != null) return true;
+      } on IOException {
+        // keep trying
+      }
+    }
+    return false;
+  }
+
+  /// True once the router resolves a name through its own DNS (dnsmasq may take a moment to restart).
+  Future<bool> _dnsWorks() async {
+    for (var attempt = 0; attempt < 6; attempt++) {
+      if (attempt > 0) await _delay(probeDelay);
+      try {
+        final (cmd, params) = RouterWriter.dnsCheck;
+        final reply = await _writer.send('file', 'exec', {'command': cmd, 'params': params});
+        final out = contentOf(reply['stdout']) ?? '';
+        if ((asIntOrNull(reply['code']) ?? 1) == 0 && out.contains('Name:')) return true;
       } on IOException {
         // keep trying
       }

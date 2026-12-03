@@ -40,6 +40,11 @@ import '../../router/ui/feature_screens.dart';
 import '../../router/ui/tools_screens.dart';
 import '../../settings/router_settings_handler.dart';
 import '../../settings/ui/settings_screens.dart';
+import '../../routers/router_discovery.dart';
+import '../../toolkit/adguard_dns.dart';
+import '../../toolkit/speed_limits.dart';
+import '../../toolkit/ui/adguard_dns_card.dart';
+import '../../toolkit/ui/speed_limit_card.dart';
 import '../../toolkit/router_toolbox.dart';
 import '../../toolkit/speed_test.dart';
 import '../../toolkit/ui/app_store_screen.dart';
@@ -88,6 +93,11 @@ class _RouterShellState extends State<RouterShell> {
 
   late final bool isDemo = DemoMode.isDemo(widget.profile);
   late final String routerAddress = session.endpoint;
+
+  /// This phone's own addresses, to find it among the router's devices.
+  List<String> _phoneIps = const [];
+  String? _phoneMac(DeviceList? list) =>
+      _phoneIps.isEmpty ? null : list?.devices.where((d) => _phoneIps.contains(d.ip)).firstOrNull?.mac.toUpperCase();
   late final Uri? parsedUrl = Uri.tryParse(routerAddress);
   late final String routerOrigin = _origin();
   late final String webPin = session.viaVpn
@@ -203,6 +213,9 @@ class _RouterShellState extends State<RouterShell> {
       if (mounted) setState(() => _canUnlock = v);
     });
     if (!isDemo) {
+      IoDiscoveryNet().ownAddresses().then((a) {
+        if (mounted) setState(() => _phoneIps = a);
+      }, onError: (_) {});
       RouterWebPages.detectUntangled(container.http, routerOrigin).then((v) {
         if (mounted) setState(() => hasUntangled = v);
       }, onError: (_) {});
@@ -530,6 +543,18 @@ class _RouterShellState extends State<RouterShell> {
               routerPageAction: routerPageAction?.call('Open in the router pages', 'devices') ?? const SizedBox.shrink(),
               networkName: network?.name,
               onNetwork: network == null ? null : () => go(nav.openWifiNetwork(network.key)),
+              extra: [
+                SpeedLimitCard(
+                  key: ValueKey('limit-${selected.mac}'),
+                  mac: selected.mac,
+                  deviceName: selected.name,
+                  load: () async => isDemo
+                      ? const SpeedLimitState(installed: true, enabled: true)
+                      : SpeedLimits.parse(await reader.uci('nft-qos', required: false), await reader.uci('firewall', required: false)),
+                  changes: changes,
+                  onOpenStore: () => go(nav.openMore(const MoreAppStore())),
+                ),
+              ],
             );
           });
           if (ifname != null && wireless.state.value is Loading) detail = Poll.holder(wireless, child: detail);
@@ -545,6 +570,7 @@ class _RouterShellState extends State<RouterShell> {
         onSignInAgain: signOut,
         changes: deviceChanges,
         onDevice: (mac) => go(nav.openDevice(mac)),
+        phoneMac: _phoneMac(deviceList),
       );
     }
     switch (nav.tab) {
@@ -754,6 +780,21 @@ class _RouterShellState extends State<RouterShell> {
       initialHost: base?.host ?? '',
       initialPort: base == null || !base.hasPort ? '' : '${base.port}',
       initialProtocol: base?.scheme ?? 'http',
+      extra: (status) => AdGuardDnsCard(
+        key: ValueKey('agdns-${base?.host}-${status.dnsPort}'),
+        load: () async => isDemo
+            ? const DnsmasqSetup(section: 'cfg01411c', servers: [], noResolv: false, port: 53)
+            : (() async {
+                final dhcp = await reader.uci('dhcp', required: false);
+                return dhcp == null ? null : DnsmasqSetup.parse(dhcp);
+              })(),
+        adGuardHost: base?.host ?? '',
+        routerIp: parsedUrl?.host ?? '',
+        adGuardDnsPort: status.dnsPort,
+        changes: deviceChanges,
+        store: container.store,
+        storeKey: 'adguard_dns_before_${currentProfile.id}',
+      ),
       onSaveAddress: (host, port, protocol) async {
         final result = await container.routerSettingsHandler.saveAdGuardAddress(currentProfile.id, host, port, protocol);
         switch (result) {

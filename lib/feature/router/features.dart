@@ -6,6 +6,7 @@ import '../../ui/theme/tokens.dart';
 import '../devices/devices.dart';
 import '../home/home_models.dart';
 import '../home/home_parsers.dart';
+import '../toolkit/temperature.dart';
 import 'bandwidth_meter.dart';
 import 'feature_mappers.dart';
 import 'feature_models.dart';
@@ -481,7 +482,7 @@ class Features {
       await Future<void>.delayed(const Duration(seconds: 1));
       final b = await r.readFile('/proc/stat');
       final second = b == null ? null : HomeParsers.parseCpuSample(b);
-      return FeatureMappers.health(info, HomeParsers.cpuUsedPct(first, second));
+      return FeatureMappers.health(info, HomeParsers.cpuUsedPct(first, second), await Temperatures.read(r));
     }),
 
     FeatureSpec('services', system, 'Services', 'Programs on the router', null,
@@ -523,7 +524,7 @@ class Features {
         ]), load: (r, _) async {
       await r.gate();
       return FeatureMappers.doctor(await r.optional('network.interface', 'dump'), await r.optional('system', 'info'),
-          await r.optional('luci-rpc', 'getWirelessDevices'), await r.readLog());
+          await r.optional('luci-rpc', 'getWirelessDevices'), await r.readLog(), await Temperatures.read(r));
     }),
 
     FeatureSpec('usb', system, 'USB storage', 'Drives and sharing', 'usb',

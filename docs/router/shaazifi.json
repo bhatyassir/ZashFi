@@ -77,7 +77,8 @@
         "ksmbd",
         "samba4",
         "adblock",
-        "banip"
+        "banip",
+        "nft-qos"
       ],
       "file": {
         "/proc/stat": [
@@ -136,6 +137,18 @@
         ],
         "/usr/libexec/opkg-call list-available": [
           "exec"
+        ],
+        "/sys/class/thermal/thermal_zone*/temp": [
+          "read"
+        ],
+        "/sys/class/thermal/thermal_zone*/type": [
+          "read"
+        ],
+        "/sys/class/hwmon/hwmon*/temp*_input": [
+          "read"
+        ],
+        "/sys/class/hwmon/hwmon*/name": [
+          "read"
         ]
       },
       "cgi-io": [
@@ -180,7 +193,8 @@
         "adblock",
         "banip",
         "openvpn",
-        "network"
+        "network",
+        "nft-qos"
       ],
       "file": {
         "/etc/init.d/firewall reload": [
@@ -205,6 +219,12 @@
           "exec"
         ],
         "/etc/init.d/sqm restart": [
+          "exec"
+        ],
+        "/etc/init.d/nft-qos restart": [
+          "exec"
+        ],
+        "/etc/init.d/dnsmasq restart": [
           "exec"
         ],
         "/etc/init.d/minidlna restart": [

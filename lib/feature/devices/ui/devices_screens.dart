@@ -468,8 +468,12 @@ class DeviceDetailScreen extends StatelessWidget {
     required this.routerPageAction,
     required this.networkName,
     required this.onNetwork,
+    this.extra = const [],
   });
   final Device device;
+
+  /// More cards under the details, such as the speed limit.
+  final List<Widget> extra;
   final DeviceList devices;
   final LoadHolder<FeatureView> traffic, usage;
   final ChangeController changes;
@@ -499,6 +503,7 @@ class DeviceDetailScreen extends StatelessWidget {
         onNetwork: onNetwork,
         onParental: onParental,
       ),
+      ...extra,
     ]);
   }
 }

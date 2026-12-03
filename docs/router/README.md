@@ -79,6 +79,20 @@ accepts. UNVERIFIED on this router; if scp fails, try without `-O`.
 ssh root@192.168.1.1 "rm /usr/share/rpcd/acl.d/shaazifi.json && /etc/init.d/rpcd reload"
 ```
 
+## Speed limits, Wi-Fi access, AdGuard for every device, temperature
+
+`shaazifi.json` also covers these:
+
+- **Speed limits** read and change the `nft-qos` config (one `client` section per limited
+  device) and run `/etc/init.d/nft-qos restart`. The add-on comes from the App Store.
+- **Who can join** changes `macfilter` and `maclist` on a `wireless` wifi-iface. An allow list
+  always keeps the phone that makes the change, and a block list can't name it.
+- **AdGuard for every device** sets `server` and `noresolv` on the `dhcp` dnsmasq section,
+  runs `/etc/init.d/dnsmasq restart`, then checks `/usr/bin/nslookup openwrt.org 127.0.0.1`.
+  If lookups fail the change is not kept and the router rolls it back.
+- **Temperature** reads `/sys/class/thermal/thermal_zone*/{temp,type}` and
+  `/sys/class/hwmon/hwmon*/{temp*_input,name}`. Home warns from 75 °C.
+
 ## CPU temperature
 
 Home shows the highest available CPU sensor reading when the signed-in account can list
