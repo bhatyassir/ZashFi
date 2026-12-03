@@ -46,7 +46,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final (downFg, _) = SfHue.teal.colors(c);
+    final (downFg, _) = SfHue.steel.colors(c);
     final (upFg, _) = SfHue.violet.colors(c);
     final phaseColor = snap.phase == SpeedPhase.upload ? upFg : downFg;
     final down = snap.downloadMbps;

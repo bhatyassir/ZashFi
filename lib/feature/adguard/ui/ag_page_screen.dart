@@ -201,7 +201,7 @@ class _AgRowView extends StatelessWidget {
       child: Row(children: [
         if (tone != null) ...[
           switch (tone) {
-            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.green, size: 34, round: true),
+            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.iris, size: 34, round: true),
             PillTone.warn => HueTile(icon: SfIcons.bolt, hue: SfHue.orange, size: 34, round: true),
             PillTone.bad => HueTile(icon: SfIcons.ban, hue: SfHue.red, size: 34, round: true),
             PillTone.off => HueTile(icon: SfIcons.more, hue: SfHue.slate, size: 34, round: true),

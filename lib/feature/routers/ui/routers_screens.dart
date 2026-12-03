@@ -160,7 +160,7 @@ class _RoutersScreenState extends State<RoutersScreen> {
               (context, profiles) => ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 12), children: [
                 PageHero(
                     icon: SfIcons.routerLive,
-                    hue: SfHue.green,
+                    hue: SfHue.iris,
                     title: 'Your routers',
                     kicker: appName,
                     summary: 'Saved on this phone. Tap one to sign in.'),
@@ -609,7 +609,7 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               PageHero(
-                  icon: SfIcons.routerSaved, hue: SfHue.green, title: 'Sign in', kicker: p.name, summary: RouterDisplay.hostLabel(p.address)),
+                  icon: SfIcons.routerSaved, hue: SfHue.iris, title: 'Sign in', kicker: p.name, summary: RouterDisplay.hostLabel(p.address)),
               if (isHttp) ...[
                 const SizedBox(height: 14),
                 Row(children: [

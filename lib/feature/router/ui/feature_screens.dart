@@ -232,7 +232,7 @@ class FeatureRow extends StatelessWidget {
       child: Row(children: [
         if (state != null) ...[
           switch (state) {
-            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.green, size: 34, round: true),
+            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.iris, size: 34, round: true),
             PillTone.warn => HueTile(icon: SfIcons.bolt, hue: SfHue.orange, size: 34, round: true),
             PillTone.bad => HueTile(icon: SfIcons.ban, hue: SfHue.red, size: 34, round: true),
             PillTone.off => HueTile(icon: SfIcons.more, hue: SfHue.slate, size: 34, round: true),
@@ -450,12 +450,12 @@ class ExtraEntry {
 
 (SfIconData, SfHue) groupLook(String group) => switch (group) {
       Features.internet => (SfIcons.globe, SfHue.blue),
-      Features.wifi => (SfIcons.wifi, SfHue.teal),
+      Features.wifi => (SfIcons.wifi, SfHue.steel),
       Features.protection => (SfIcons.shield, SfHue.violet),
       Features.vpn => (SfIcons.lock, SfHue.pink),
       Features.speed => (SfIcons.chart, SfHue.orange),
       Features.system => (SfIcons.chip, SfHue.slate),
-      'Router pages' => (SfIcons.router, SfHue.green),
+      'Router pages' => (SfIcons.router, SfHue.iris),
       'Tools' => (SfIcons.tools, SfHue.orange),
       _ => (SfIcons.settings, SfHue.slate),
     };
@@ -850,7 +850,7 @@ class WifiNetworkScreen extends StatelessWidget {
           final clients = network.key.ifname == null ? null : devices?.wifiClients[network.key.ifname];
           final status = network.view.pill;
           final settings = network.view.sections.firstOrNull;
-          final hue = network.band == '5 GHz' ? SfHue.blue : SfHue.green;
+          final hue = network.band == '5 GHz' ? SfHue.blue : SfHue.iris;
           final metrics = [
             ViewRow('Band', value: network.band),
             ViewRow('Security', value: network.security),
@@ -960,7 +960,7 @@ class ServicesScreen extends StatelessWidget {
                   title: s.name,
                   subtitle: s.enabled ? 'Starts at boot' : 'Does not start at boot',
                   icon: SfIcons.port,
-                  hue: SfHue.green,
+                  hue: SfHue.iris,
                   onTap: () => _serviceDialog(context, s),
                   trailing: Pill(_serviceStatus(s).text, tone: _serviceStatus(s).tone),
                 ),

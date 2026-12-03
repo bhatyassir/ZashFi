@@ -420,7 +420,7 @@ class _DeviceDetailsAndActionsState extends State<DeviceDetailsAndActions> {
           SfListRow(
               title: 'Rename device',
               icon: SfIcons.pencil,
-              hue: SfHue.green,
+              hue: SfHue.iris,
               onTap: () {
                 setState(() => _error = null);
                 showEditDialog(context,
@@ -858,7 +858,7 @@ class _FamilyProfilesViewState extends State<FamilyProfilesView> {
         const PageHeading('Parental controls', subtitle: 'Manage family profiles, schedules and internet access.'),
         SfCard(spacing: 9, children: [
           Row(children: [
-            HueTile(icon: SfIcons.users, hue: groupPause ? SfHue.orange : SfHue.green),
+            HueTile(icon: SfIcons.users, hue: groupPause ? SfHue.orange : SfHue.iris),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -79,12 +79,13 @@ enum PillTone { ok, warn, bad, off }
 /// ports), so screens are easier to scan. Each hue has a strong colour (icon, text) and a
 /// soft one (tile background), for light and dark themes.
 enum SfHue {
-  green(0xFF1F8A5B, 0xFFDDF3E7, 0xFF6FD6A2, 0xFF1D3530),
+  // No green or mint anywhere in the app (it must not look like WrtPulse). "Good" is iris, the accent.
+  iris(0xFF4F4FC4, 0xFFE6E5F8, 0xFFA9ABF5, 0xFF2B2A52),
   blue(0xFF2F64A8, 0xFFE2ECF8, 0xFF9CC3F0, 0xFF1F2B45),
   violet(0xFF6A4BB0, 0xFFEDE6FA, 0xFFC4B2F2, 0xFF2D2648),
   orange(0xFF9A5B00, 0xFFFAEEDB, 0xFFF2C06A, 0xFF3A3020),
   pink(0xFFB33C72, 0xFFF8E1EC, 0xFFF08DB8, 0xFF3A1F33),
-  teal(0xFF1D7480, 0xFFDDF0F2, 0xFF72CBD3, 0xFF1A3140),
+  steel(0xFF3A6688, 0xFFE3EBF2, 0xFF9DBBD6, 0xFF1F2B3B),
   red(0xFFB83838, 0xFFF9E4E4, 0xFFFF9A9A, 0xFF3D2430),
   slate(0xFF55536E, 0xFFE9E8F0, 0xFFB1AECB, 0xFF26243A);
 

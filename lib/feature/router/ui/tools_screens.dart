@@ -145,7 +145,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Widget _toolTile(BuildContext context, DiagnosticsTool t, bool enabled) {
     final c = SfTheme.of(context);
     final (icon, hue) = switch (t) {
-      DiagnosticsTool.ping => (SfIcons.bolt, SfHue.green),
+      DiagnosticsTool.ping => (SfIcons.bolt, SfHue.iris),
       DiagnosticsTool.traceroute => (SfIcons.link, SfHue.blue),
       DiagnosticsTool.lookup => (SfIcons.globe, SfHue.violet),
     };

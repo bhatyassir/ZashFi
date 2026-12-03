@@ -660,7 +660,7 @@ class _RouterShellState extends State<RouterShell> {
                 subtitle: 'Find the quietest channel near you',
                 onTap: () => go(nav.openWifiFeature(channelsPage)),
                 icon: SfIcons.wifi,
-                hue: SfHue.teal,
+                hue: SfHue.steel,
                 trailing: SfIcon(SfIcons.chevronRight, color: c.muted, size: 18),
               ),
               for (final spec in Features.all.where((s) => s.group == Features.wifi && s.id != 'wireless'))
@@ -669,7 +669,7 @@ class _RouterShellState extends State<RouterShell> {
                   subtitle: spec.listSubtitle,
                   onTap: () => go(nav.openWifiFeature(spec.id)),
                   icon: SfIcons.wifi,
-                  hue: SfHue.teal,
+                  hue: SfHue.steel,
                   trailing: SfIcon(SfIcons.chevronRight, color: c.muted, size: 18),
                 ),
             ]),

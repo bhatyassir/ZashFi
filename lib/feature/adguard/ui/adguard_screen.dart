@@ -340,7 +340,7 @@ SfIconData agIcon(String id) {
 SfHue agHue(String id) {
   if (id.contains('client')) return SfHue.violet;
   if (id.contains('service')) return SfHue.red;
-  if (id.contains('rewrite')) return SfHue.teal;
+  if (id.contains('rewrite')) return SfHue.steel;
   if (id.contains('dns') || id.contains('upstream')) return SfHue.blue;
   if (id.contains('access')) return SfHue.pink;
   if (id.contains('log') || id.contains('stat')) return SfHue.orange;
@@ -546,7 +546,7 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
         Text(statsEnabled ? d.statsConfig.periodLabel : 'Statistics off', style: SfText.sub.copyWith(color: c.muted)),
         _pair(
           _QueryShortcut('Live queries', statsEnabled ? formatCount(stats.numDnsQueries) : null, 'Open live log', SfIcons.chart,
-              SfHue.green, () => widget.onOpenQueryLog(AdGuardQueryEntry.live)),
+              SfHue.iris, () => widget.onOpenQueryLog(AdGuardQueryEntry.live)),
           _QueryShortcut('Blocked', statsEnabled ? formatCount(stats.numBlockedFiltering) : null, 'View blocked history',
               SfIcons.ban, SfHue.red, () => widget.onOpenQueryLog(AdGuardQueryEntry.blockedHistory)),
         ),
@@ -638,7 +638,7 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
             title: 'Safe browsing',
             subtitle: onOff(d.safeBrowsingEnabled),
             icon: SfIcons.shield,
-            hue: SfHue.green,
+            hue: SfHue.iris,
             onTap: d.safeBrowsingEnabled == null ? null : () => widget.onSafeBrowsingToggle(!d.safeBrowsingEnabled!)),
         SfListRow(title: 'Parental filter', subtitle: onOff(d.parentalEnabled), icon: SfIcons.lock, hue: SfHue.violet),
       ]),

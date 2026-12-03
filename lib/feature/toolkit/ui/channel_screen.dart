@@ -103,7 +103,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
           PageHero(
             icon: SfIcons.wifi,
-            hue: SfHue.teal,
+            hue: SfHue.steel,
             title: 'Best Wi-Fi channel',
             kicker: 'Wi-Fi',
             summary: 'The router listens for the Wi-Fi networks around you and finds the channel with the least '
@@ -179,7 +179,7 @@ class _RadioAdvice extends StatelessWidget {
       Text(a.headline, style: SfText.sub.copyWith(color: c.ink)),
       SizedBox(height: 120, child: _ChannelBars(advice: a)),
       Wrap(spacing: 12, runSpacing: 4, children: [
-        _Key(color: SfHue.green.colors(c).$1, label: 'Suggested'),
+        _Key(color: SfHue.iris.colors(c).$1, label: 'Suggested'),
         _Key(color: c.ink, label: 'Yours now', outline: true),
         Text('${a.networksHeard} network${a.networksHeard == 1 ? '' : 's'} heard', style: SfText.sub.copyWith(color: c.muted)),
       ]),
@@ -227,7 +227,7 @@ class _ChannelBars extends StatelessWidget {
     final c = SfTheme.of(context);
     final scores = advice.scores;
     final top = scores.fold<double>(1, (m, s) => s.load > m ? s.load : m);
-    final (good, _) = SfHue.green.colors(c);
+    final (good, _) = SfHue.iris.colors(c);
     final (busy, _) = SfHue.orange.colors(c);
     final current = advice.current?.channel;
     return LayoutBuilder(builder: (context, box) {

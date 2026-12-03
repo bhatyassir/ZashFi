@@ -689,7 +689,7 @@ class WifiNetworkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final hue = band == '5 GHz' ? SfHue.blue : SfHue.green;
+    final hue = band == '5 GHz' ? SfHue.blue : SfHue.iris;
     final info = [band, if (channel.trim().isNotEmpty) 'Ch $channel'].where((s) => s.trim().isNotEmpty).join(' · ');
     return Material(
       color: c.sunk,

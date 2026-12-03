@@ -147,12 +147,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Settings',
           kicker: p.name,
           summary: "This router's address and certificate, AdGuard Home, app security and alerts."),
-      const SectionBar('This router', SfHue.green),
+      const SectionBar('This router', SfHue.iris),
       SfList(children: [
         SfListRow(
             title: 'Name',
             icon: SfIcons.router,
-            hue: SfHue.green,
+            hue: SfHue.iris,
             trailing: Text(p.name, style: SfText.sub.copyWith(color: c.muted))),
         SfListRow(
             title: 'Home address',
@@ -805,7 +805,7 @@ class ActivityScreen extends StatelessWidget {
                                     ? SfIcons.ban
                                     : SfIcons.arrows,
                             hue: ok
-                                ? SfHue.green
+                                ? SfHue.iris
                                 : failed
                                     ? SfHue.red
                                     : SfHue.orange,
@@ -958,11 +958,11 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const hues = [SfHue.blue, SfHue.violet, SfHue.pink, SfHue.teal, SfHue.orange, SfHue.green];
+    const hues = [SfHue.blue, SfHue.violet, SfHue.pink, SfHue.steel, SfHue.orange, SfHue.iris];
     return PageScroll(spacing: 10, children: [
       PageHero(
           icon: SfIcons.routerLive,
-          hue: SfHue.green,
+          hue: SfHue.iris,
           title: appName,
           kicker: 'Free software · GPL-3.0',
           summary: 'A free app for managing OpenWrt routers with LuCI, and AdGuard Home. Free software under the GNU General Public '

@@ -197,10 +197,10 @@ extension DeviceKindLook on DeviceKind {
         DeviceKind.tv => SfHue.pink,
         DeviceKind.console => SfHue.orange,
         DeviceKind.printer => SfHue.slate,
-        DeviceKind.speaker => SfHue.teal,
+        DeviceKind.speaker => SfHue.steel,
         DeviceKind.camera => SfHue.red,
-        DeviceKind.smartHome => SfHue.green,
-        DeviceKind.network => SfHue.teal,
+        DeviceKind.smartHome => SfHue.iris,
+        DeviceKind.network => SfHue.steel,
         DeviceKind.other => SfHue.slate,
       };
 }

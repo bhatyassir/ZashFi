@@ -504,7 +504,7 @@ class _AppStoreScreenState extends State<AppStoreScreen> {
 }
 
 SfHue _hue(StoreCategory c) => switch (c) {
-      StoreCategory.protection => SfHue.green,
+      StoreCategory.protection => SfHue.iris,
       StoreCategory.speed => SfHue.orange,
       StoreCategory.remote => SfHue.blue,
       StoreCategory.insight => SfHue.violet,
@@ -529,7 +529,7 @@ class _StoreBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
     final (fg, bg) = SfHue.violet.colors(c);
-    final (fg2, bg2) = SfHue.teal.colors(c);
+    final (fg2, bg2) = SfHue.steel.colors(c);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(

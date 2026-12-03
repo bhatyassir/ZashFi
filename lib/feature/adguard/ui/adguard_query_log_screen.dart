@@ -560,7 +560,7 @@ class _DevicePickerState extends State<_DevicePicker> {
                 child: SfListRow(
                   title: 'All devices',
                   icon: SfIcons.globe,
-                  hue: SfHue.green,
+                  hue: SfHue.iris,
                   onTap: () => widget.onChoose(null),
                   trailing: selected == null ? const Pill('Selected') : null,
                 ),
@@ -623,7 +623,7 @@ class _QueryLogItemCard extends StatelessWidget {
       Row(children: [
         HueTile(
             icon: item.isBlocked ? SfIcons.ban : SfIcons.check,
-            hue: item.isBlocked ? SfHue.red : SfHue.green,
+            hue: item.isBlocked ? SfHue.red : SfHue.iris,
             size: 36,
             round: true),
         const SizedBox(width: 10),
