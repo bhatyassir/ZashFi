@@ -15,6 +15,7 @@ import 'package:zashfi/feature/toolkit/channel_advisor.dart';
 import 'package:zashfi/feature/toolkit/packages.dart';
 import 'package:zashfi/feature/toolkit/router_toolbox.dart';
 import 'package:zashfi/feature/toolkit/speed_test.dart';
+import 'package:zashfi/feature/toolkit/ui/app_store_screen.dart';
 
 RadioInfo radio(String band, String channel, List<int> channels) => RadioInfo(
     id: 'radio0', band: band, channel: channel, htmode: 'HE20', country: 'IN', txpower: null,
@@ -309,6 +310,29 @@ void main() {
       await expectLater(none.packageTool(), throwsA(isA<FeatureNotInstalled>()));
       final refused = RouterToolbox(FakeHttp((_, _, _, _) => reply(403, [])), 'http://192.0.2.1', () => 's', FakeCaller());
       await expectLater(refused.packageTool(), throwsA(isA<FeatureNotPermitted>()));
+    });
+
+    test('an error code from apk still counts when the package really ended up installed', () async {
+      // apk counts problems with any installed package, so "5 errors" can follow a good install.
+      var installed = false;
+      final http = FakeHttp((_, url, body, _) {
+        final cmd = Uri.splitQueryString(latin1.decode(body!))['command']!;
+        if (cmd.endsWith('list-installed')) {
+          return reply(200, utf8.encode(installed ? '[{"name":"etherwake","version":"1.09"}]' : '[]'));
+        }
+        if (cmd.endsWith('install etherwake')) installed = true;
+        if (cmd.endsWith('remove etherwake')) installed = false;
+        return reply(200, utf8.encode('{"code":5,"stdout":"5 errors; 48 MiB in 137 packages"}'));
+      });
+      final box = RouterToolbox(http, 'http://192.0.2.1', () => 's', FakeCaller());
+      final backend = RouterStoreBackend(box, RouterReader(FakeCaller()));
+      final add = await backend.install(['etherwake']);
+      expect((add.ok, add.goalReached), (false, true));
+      final del = await backend.remove(['etherwake']);
+      expect((del.ok, del.goalReached), (false, true));
+      // A package that did not arrive stays a failure.
+      final other = await backend.install(['iperf3']);
+      expect((other.ok, other.goalReached), (false, false));
     });
 
     test('package run replies that are not JSON keep the text', () {

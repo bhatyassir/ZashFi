@@ -446,8 +446,16 @@ class _AdGuardQueryLogScreenState extends State<AdGuardQueryLogScreen> with Widg
       color: c.bg,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ...header.expand((w) => [w, const SizedBox(height: 6)]),
+        child: LayoutBuilder(builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // On a short screen with large text the filters scroll, so the list keeps some room.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
+            child: SingleChildScrollView(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...header.expand((w) => [w, const SizedBox(height: 6)])]),
+            ),
+          ),
           Expanded(
             child: rows.isEmpty
                 ? (empty == null ? const SizedBox() : Center(child: Note(empty)))
@@ -472,7 +480,7 @@ class _AdGuardQueryLogScreenState extends State<AdGuardQueryLogScreen> with Widg
                     },
                   ),
           ),
-        ]),
+        ])),
       ),
     );
   }

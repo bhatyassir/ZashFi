@@ -54,9 +54,21 @@ class RouterStoreBackend implements StoreBackend {
   @override
   Future<PackageRun> refresh() => toolbox.refreshCatalogue();
   @override
-  Future<PackageRun> install(List<String> names) => toolbox.install(names);
+  Future<PackageRun> install(List<String> names) async =>
+      _check(await toolbox.install(names), (installed) => names.every(installed.containsKey));
   @override
-  Future<PackageRun> remove(List<String> names) => toolbox.remove(names);
+  Future<PackageRun> remove(List<String> names) async =>
+      _check(await toolbox.remove(names), (installed) => !names.any(installed.containsKey));
+
+  /// After an error code, looks at what is really installed now.
+  Future<PackageRun> _check(PackageRun run, bool Function(Map<String, PackageInfo> installed) done) async {
+    if (run.ok) return run;
+    try {
+      return done(PackageParsers.parse(await toolbox.listInstalled())) ? run.reached() : run;
+    } catch (_) {
+      return run;
+    }
+  }
   @override
   Future<PackageRun> upgrade(List<String> names) => toolbox.upgrade(names);
 }
@@ -166,7 +178,8 @@ class _AppStoreScreenState extends State<AppStoreScreen> {
     }
     nav.pop();
     if (!mounted) return;
-    final success = run?.ok ?? false;
+    final success = run != null && (run.ok || run.goalReached);
+    final warned = run != null && !run.ok && run.goalReached;
     widget.onActivity?.call(doneTitle, success ? 'Done' : 'Failed');
     await showDialog<void>(
       context: context,
@@ -178,7 +191,10 @@ class _AppStoreScreenState extends State<AppStoreScreen> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(
-                  success
+                  warned
+                      ? 'Done. The router also reported problems with other software it has, shown below. '
+                          'Those are about other packages, not this one.'
+                      : success
                       ? 'The router finished without errors.'
                       : error != null
                           ? _failureText(error)

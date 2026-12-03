@@ -530,8 +530,9 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
           status: status.protectionEnabled ? 'Protection on' : 'Protection off',
           tone: status.protectionEnabled ? PillTone.ok : PillTone.warn),
       SfCard(spacing: 10, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const SectionTitle('Protection'),
+        Row(children: [
+          const Expanded(child: SectionTitle('Protection')),
+          const SizedBox(width: 8),
           OutlinedButton(
               onPressed: () => widget.onProtectionToggle(!status.protectionEnabled),
               child: Text(status.protectionEnabled ? 'Pause protection' : 'Enable protection')),

@@ -512,7 +512,7 @@ class SectionBar extends StatelessWidget {
       child: Row(children: [
         Container(width: 4, height: 16, decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 8),
-        Eyebrow(text),
+        Flexible(child: Eyebrow(text)),
       ]),
     );
   }
@@ -569,7 +569,8 @@ class PageLink extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (back) ...[SfIcon(SfIcons.chevronLeft, size: 15, color: c.muted), const SizedBox(width: 5)],
-            Text(label, style: SfText.sub.copyWith(fontWeight: FontWeight.w600, color: back ? c.muted : c.accent)),
+            Flexible(
+                child: Text(label, style: SfText.sub.copyWith(fontWeight: FontWeight.w600, color: back ? c.muted : c.accent))),
             if (!back) ...[const SizedBox(width: 5), SfIcon(SfIcons.chevronRight, size: 15, color: c.accent)],
           ]),
         ),

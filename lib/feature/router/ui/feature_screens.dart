@@ -309,9 +309,8 @@ List<Widget> systemHealth(BuildContext context, FeatureView view, String routerM
         Expanded(child: MetricTile('Uptime', uptime)),
         const SizedBox(width: 8),
         const Expanded(child: MetricTile('System', 'OpenWrt')),
-        const SizedBox(width: 8),
-        Expanded(flex: 3, child: routerAddress.isBlank ? const SizedBox.shrink() : MetricTile('Address', routerAddress)),
       ]),
+      if (!routerAddress.isBlank) MetricTile('Address', routerAddress),
     ]),
     if (details.isNotEmpty) ...[
       const SectionTitle('System details'),

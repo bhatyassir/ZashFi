@@ -95,8 +95,12 @@ class RouterDiscovery {
     if (!isLuci) return null;
     final m = RegExp(r'<title>([^<]{0,120})</title>', caseSensitive: false).firstMatch(body);
     var title = m == null ? '' : _unescape(m.group(1)!.trim());
-    // "Living-room - LuCI" -> "Living-room"
-    title = title.replaceAll(RegExp(r'\s*[-|·]\s*LuCI\s*$', caseSensitive: false), '').trim();
+    // "Living-room - LuCI", "OpenWrt | Overview", "OpenWrt - Overview - LuCI" -> the router's name.
+    final suffix = RegExp(r'\s*[-|·]\s*(LuCI|Overview|Status|Login|Authorization Required)\s*$', caseSensitive: false);
+    for (var before = ''; before != title;) {
+      before = title;
+      title = title.replaceAll(suffix, '').trim();
+    }
     return title.isEmpty ? 'OpenWrt router' : title;
   }
 

@@ -319,6 +319,11 @@ void main() {
     test('recognises LuCI and reads its name', () {
       expect(RouterDiscovery.luciTitle('<html><title>Living-room - LuCI</title>luci</html>'), 'Living-room');
       expect(RouterDiscovery.luciTitle('<title>OpenWrt</title>'), 'OpenWrt');
+      // Newer LuCI themes name the page after the router: "<name> | Overview".
+      expect(RouterDiscovery.luciTitle('<title>OpenWrt | Overview</title>'), 'OpenWrt');
+      expect(RouterDiscovery.luciTitle('<title>JioRouter - Overview - LuCI</title>'), 'JioRouter');
+      expect(RouterDiscovery.luciTitle('<title>Main-Router | Login</title> luci'), 'Main-Router');
+      expect(RouterDiscovery.luciTitle('<title>Overview - LuCI</title> luci'), 'Overview');
       expect(RouterDiscovery.luciTitle('<title>Printer</title>'), isNull);
     });
 

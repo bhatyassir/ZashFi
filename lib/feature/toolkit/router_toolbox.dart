@@ -219,10 +219,16 @@ class RouterToolbox {
 
 /// What an install, remove, upgrade or catalogue refresh reported (package-manager-call's JSON).
 class PackageRun {
-  const PackageRun(this.code, this.stdout, this.stderr);
+  const PackageRun(this.code, this.stdout, this.stderr, {this.goalReached = false});
   final int code;
   final String stdout, stderr;
   bool get ok => code == 0;
+
+  /// The packages ended up as asked even though the tool reported errors. apk counts problems
+  /// with any installed package ("5 errors; 48 MiB in 137 packages"), not only the ones asked for.
+  final bool goalReached;
+
+  PackageRun reached() => PackageRun(code, stdout, stderr, goalReached: true);
 
   String get log => [stdout.trim(), stderr.trim()].where((s) => s.isNotEmpty).join('\n');
 
