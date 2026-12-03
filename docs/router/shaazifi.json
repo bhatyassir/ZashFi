@@ -77,8 +77,7 @@
         "ksmbd",
         "samba4",
         "adblock",
-        "banip",
-        "nft-qos"
+        "banip"
       ],
       "file": {
         "/proc/stat": [
@@ -149,6 +148,12 @@
         ],
         "/sys/class/hwmon/hwmon*/name": [
           "read"
+        ],
+        "/etc/nftables.d/50-zashfi-limits.nft": [
+          "read"
+        ],
+        "/sbin/fw4 check": [
+          "exec"
         ]
       },
       "cgi-io": [
@@ -169,7 +174,8 @@
         ],
         "file": [
           "exec",
-          "remove"
+          "remove",
+          "write"
         ],
         "rc": [
           "init"
@@ -193,8 +199,7 @@
         "adblock",
         "banip",
         "openvpn",
-        "network",
-        "nft-qos"
+        "network"
       ],
       "file": {
         "/etc/init.d/firewall reload": [
@@ -219,9 +224,6 @@
           "exec"
         ],
         "/etc/init.d/sqm restart": [
-          "exec"
-        ],
-        "/etc/init.d/nft-qos restart": [
           "exec"
         ],
         "/etc/init.d/dnsmasq restart": [
@@ -268,6 +270,9 @@
         ],
         "/usr/libexec/opkg-call remove *": [
           "exec"
+        ],
+        "/etc/nftables.d/50-zashfi-limits.nft": [
+          "write"
         ]
       },
       "cgi-io": [

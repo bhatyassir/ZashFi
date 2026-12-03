@@ -548,11 +548,9 @@ class _RouterShellState extends State<RouterShell> {
                   key: ValueKey('limit-${selected.mac}'),
                   mac: selected.mac,
                   deviceName: selected.name,
-                  load: () async => isDemo
-                      ? const SpeedLimitState(installed: true, enabled: true)
-                      : SpeedLimits.parse(await reader.uci('nft-qos', required: false), await reader.uci('firewall', required: false)),
+                  ip: selected.ip,
+                  load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
                   changes: changes,
-                  onOpenStore: () => go(nav.openMore(const MoreAppStore())),
                 ),
               ],
             );

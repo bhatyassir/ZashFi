@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zashfi/feature/home/home_repository.dart';
 import 'package:zashfi/feature/router/router_changes.dart';
 import 'package:zashfi/feature/router/router_reader.dart';
 import 'package:zashfi/feature/routers/router_discovery.dart';
@@ -34,6 +37,21 @@ void expectAllowed(ChangePlan plan) {
   }
 }
 
+/// A router that answers `fw4 check` with [checkCode] and remembers file writes.
+class FileRouter implements UbusCaller {
+  FileRouter({required this.checkCode});
+  final int checkCode;
+  final log = <String>[];
+  final written = <String>[];
+  @override
+  Future<Map<String, dynamic>> call(String ubusObject, String method, Map<String, dynamic> args) async {
+    log.add('$ubusObject.$method ${jsonEncode(args)}');
+    if (ubusObject == 'file' && method == 'write') written.add(args['data'] as String);
+    if (ubusObject == 'file' && method == 'exec' && args['command'] == '/sbin/fw4') return {'code': checkCode};
+    return {};
+  }
+}
+
 class FakeNet implements DiscoveryNet {
   FakeNet(this.open, this.pages, this.own);
   final Set<String> open; // "host:port"
@@ -59,57 +77,102 @@ const tv = 'AA:BB:CC:00:00:02';
 
 void main() {
   group('speed limits', () {
-    final qos = uci({
-      'default': {'.type': 'default', 'limit_mac_enable': '1'},
-      'cfg1': {'.type': 'client', 'macaddr': 'aa:bb:cc:00:00:02', 'drate': '1250', 'urate': '625', 'drunit': 'kbytes', 'urunit': 'kbytes'},
-    });
+    final file = SpeedLimits.render(const [
+      SpeedLimit(mac: tv, ip: '192.168.1.20', name: 'Smart TV', downMbps: 10, upMbps: 5),
+    ]);
 
-    test('reads limits in Mbps and spots flow offloading', () {
-      final fw = uci({'d': {'.type': 'defaults', 'flow_offloading': '1'}});
-      final s = SpeedLimits.parse(qos, fw);
-      expect(s.installed, isTrue);
-      expect(s.enabled, isTrue);
+    test('the rules file reads back exactly', () {
+      final s = SpeedLimits.parse(file, uci({'d': {'.type': 'defaults', 'flow_offloading': '1'}}));
+      expect(s.supported, isTrue);
       expect(s.offloading, isTrue);
-      expect(s.forMac(tv)!.downMbps, closeTo(10, 0.01));
-      expect(s.forMac(tv)!.upMbps, closeTo(5, 0.01));
-      expect(SpeedLimits.parse(null, null).installed, isFalse);
+      expect(s.firewallDefaults, 'd');
+      final l = s.forMac(tv.toLowerCase())!;
+      expect(l.downMbps, closeTo(10, 0.01));
+      expect(l.upMbps, closeTo(5, 0.01));
+      expect(l.ip, '192.168.1.20');
+      expect(l.name, 'Smart-TV');
+      expect(SpeedLimits.isOwnFile(file), isTrue);
+      expect(file, contains('limit zashfi_d1_down {\n\trate over 1250 kbytes/second burst 1250 kbytes\n}'));
+      expect(file, contains('ether saddr aa:bb:cc:00:00:02 update @zashfi_d1_v6 { ip6 saddr } limit name "zashfi_d1_up" drop'));
+      expect(file, contains('ip6 daddr @zashfi_d1_v6 limit name "zashfi_d1_down" drop'));
+      expect(SpeedLimits.parse(null, null).limits, isEmpty);
     });
 
-    test('a new limit turns limiting on and adds a client', () {
-      final off = SpeedLimits.parse(uci({'default': {'.type': 'default'}}), null);
-      final plan = ready(SpeedLimits.set(off, phone, 'Pixel phone', downMbps: 5, upMbps: 5));
-      expect(plan.ops.first, isA<UciSet>());
-      final add = plan.ops.last as UciAdd;
-      expect(add.type, 'client');
-      expect(add.values['drate'], '625');
-      expect(add.values['hostname'], 'Pixel-phone');
-      expectAllowed(plan);
+    test('a new limit rewrites the file with every device', () {
+      final s = SpeedLimits.parse(file, null);
+      final plan = ready(SpeedLimits.set(s, phone, 'Pixel phone', ip: '192.168.1.42', downMbps: 2, upMbps: 2));
+      expect(plan.ops, isEmpty);
+      final w = plan.fileWrite!;
+      expect(w.path, SpeedLimits.path);
+      expect(w.previous, file);
+      final after = SpeedLimits.parseFile(w.content);
+      expect([for (final l in after) l.mac], [phone, tv]);
+      expect(SpeedLimits.isOwnFile(w.content), isTrue);
+      expect(RouterWriter.isAllowedWrite('file', 'write', {'path': w.path, 'data': w.content}), isTrue);
     });
 
-    test('changing and removing reuse the existing section', () {
-      final s = SpeedLimits.parse(qos, null);
+    test('changing and removing keep the other devices', () {
+      final s = SpeedLimits.parse(SpeedLimits.render(const [
+        SpeedLimit(mac: tv, downMbps: 10, upMbps: 10),
+        SpeedLimit(mac: phone, downMbps: 5, upMbps: 5),
+      ]), null);
       final change = ready(SpeedLimits.set(s, tv, 'TV', downMbps: 25, upMbps: 25));
-      expect(change.ops.single, isA<UciSet>());
-      expectAllowed(change);
+      expect(SpeedLimits.parseFile(change.fileWrite!.content).firstWhere((l) => l.mac == tv).downMbps, 25);
       final clear = ready(SpeedLimits.clear(s, tv, 'TV'));
-      expect((clear.ops.single as UciDelete).section, 'cfg1');
-      expectAllowed(clear);
+      expect([for (final l in SpeedLimits.parseFile(clear.fileWrite!.content)) l.mac], [phone]);
+      final last = ready(SpeedLimits.clear(SpeedLimits.parse(SpeedLimits.render(const [SpeedLimit(mac: tv, downMbps: 1)]), null), tv, 'TV'));
+      expect(last.fileWrite!.content, isNot(contains('chain')));
     });
 
     test('refuses nonsense', () {
-      final s = SpeedLimits.parse(qos, null);
+      final s = SpeedLimits.parse(file, null);
       invalid(SpeedLimits.set(s, phone, 'x', downMbps: 0.1, upMbps: 0.1));
       invalid(SpeedLimits.set(s, phone, 'x', downMbps: 5000, upMbps: 5000));
       invalid(SpeedLimits.set(s, 'not-a-mac', 'x', downMbps: 5, upMbps: 5));
-      invalid(SpeedLimits.set(SpeedLimitState.notInstalled, phone, 'x', downMbps: 5));
+      invalid(SpeedLimits.set(SpeedLimitState.unsupported, phone, 'x', downMbps: 5));
       invalid(SpeedLimits.clear(s, phone, 'x'));
+      // A public or odd address is never written into the rules.
+      final odd = ready(SpeedLimits.set(s, phone, 'x', ip: '8.8.8.8; drop', downMbps: 5));
+      expect(odd.fileWrite!.content, isNot(contains('8.8.8.8')));
     });
 
-    test('the writer keeps the qos defaults safe', () {
-      bool ok(String m, Map<String, dynamic> a) => RouterWriter.isAllowedWrite('uci', m, a);
-      expect(ok('delete', {'config': 'nft-qos', 'section': 'default'}), isFalse);
-      expect(ok('set', {'config': 'nft-qos', 'section': 'default', 'values': {'limit_ip_enable': '1'}}), isFalse);
-      expect(ok('set', {'config': 'nft-qos', 'section': 'cfg1', 'values': {'limit_mac_enable': '1'}}), isFalse);
+    test('the writer only writes the app\'s own file', () {
+      bool write(String path, String data) => RouterWriter.isAllowedWrite('file', 'write', {'path': path, 'data': data});
+      expect(write(SpeedLimits.path, file), isTrue);
+      expect(write('/etc/nftables.d/other.nft', file), isFalse);
+      expect(write(SpeedLimits.path, '$file\nchain evil { type filter hook input priority 0; policy drop; }\n'), isFalse);
+      expect(write(SpeedLimits.path, file.replaceAll('drop', 'accept')), isFalse);
+      bool exec(String c, List<String> p) => RouterWriter.isAllowedWrite('file', 'exec', {'command': c, 'params': p});
+      expect(exec('/sbin/fw4', ['check']), isTrue);
+      expect(exec('/sbin/fw4', ['flush']), isFalse);
+    });
+
+    test('offloading can only be turned off', () {
+      final s = SpeedLimits.parse(null, uci({'d': {'.type': 'defaults', 'flow_offloading': '1', 'flow_offloading_hw': '1'}}));
+      final plan = ready(SpeedLimits.turnOffOffloading(s));
+      expect(plan.reloadFirewall, isTrue);
+      expectAllowed(plan);
+      expect(RouterWriter.isAllowedWrite('uci', 'set', {'config': 'firewall', 'section': 'd', 'values': {'flow_offloading': '1'}}),
+          isFalse);
+    });
+
+    test('a file the firewall refuses is put back', () async {
+      final router = FileRouter(checkCode: 1);
+      final plan = ready(SpeedLimits.set(SpeedLimits.parse(file, null), phone, 'Phone', downMbps: 5, upMbps: 5));
+      final outcome = await SafeChangeRunner(RouterWriter(router), probeAttempts: 1, probeDelay: Duration.zero).run(plan);
+      expect(outcome, isA<ChangeFailed>());
+      expect(router.written.last, file);
+      expect(router.log.any((l) => l.contains('/etc/init.d/firewall')), isFalse);
+    });
+
+    test('an accepted file reloads the firewall', () async {
+      final router = FileRouter(checkCode: 0);
+      final plan = ready(SpeedLimits.set(SpeedLimits.parse(null, null), phone, 'Phone', downMbps: 5, upMbps: 5));
+      final outcome = await SafeChangeRunner(RouterWriter(router), probeAttempts: 1, probeDelay: Duration.zero).run(plan);
+      expect(outcome, isA<ChangeKept>());
+      expect(router.written.single, plan.fileWrite!.content);
+      expect(router.log.any((l) => l.contains('/etc/init.d/firewall')), isTrue);
+      expect(router.log.any((l) => l.startsWith('uci.apply')), isFalse);
     });
   });
 

@@ -12,16 +12,15 @@ class SpeedLimitCard extends StatefulWidget {
     super.key,
     required this.mac,
     required this.deviceName,
+    required this.ip,
     required this.load,
     required this.changes,
-    required this.onOpenStore,
   });
-  final String mac, deviceName;
+  final String mac, deviceName, ip;
 
-  /// Reads the router's limits (nft-qos and firewall settings).
+  /// Reads the router's limits file and firewall settings.
   final Future<SpeedLimitState> Function() load;
   final ChangeController changes;
-  final VoidCallback onOpenStore;
 
   @override
   State<SpeedLimitCard> createState() => _SpeedLimitCardState();
@@ -74,7 +73,7 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
       return;
     }
     setState(() => _error = submitPlan(
-        SpeedLimits.set(state, widget.mac, widget.deviceName, downMbps: mbps, upMbps: mbps), widget.changes));
+        SpeedLimits.set(state, widget.mac, widget.deviceName, ip: widget.ip, downMbps: mbps, upMbps: mbps), widget.changes));
   }
 
   @override
@@ -85,18 +84,23 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
     return SfCard(spacing: 10, children: [
       Row(children: [
         const Expanded(child: SectionTitle('Speed limit')),
-        if (state != null && state.installed)
+        if (state != null && state.supported)
           Pill(SpeedLimits.describe(current), tone: current == null ? PillTone.off : PillTone.warn),
       ]),
       if (state == null && !_failed)
         Text('Checking…', style: SfText.sub.copyWith(color: c.muted))
       else if (_failed)
         Text("Couldn't read the speed limits.", style: SfText.sub.copyWith(color: c.muted))
-      else if (!state!.installed) ...[
-        Text('Slow this device down so everyone else stays fast. This needs the free Speed limits add-on on the router.',
-            style: SfText.sub.copyWith(color: c.muted)),
-        GhostButton('Get Speed limits in the App Store', onPressed: widget.onOpenStore),
-      ] else ...[
+      else if (!state!.supported)
+        Text("This router's firewall is too old for speed limits. They need OpenWrt 22.03 or newer.",
+            style: SfText.sub.copyWith(color: c.muted))
+      else ...[
+        if (state.offloading) ...[
+          SfBanner("Limits won't hold yet: fast forwarding (flow offloading) is on, so traffic skips them. Turn it off first.",
+              background: c.warnSoft, foreground: c.warn),
+          GhostButton('Turn off fast forwarding',
+              onPressed: () => setState(() => _error = submitPlan(SpeedLimits.turnOffOffloading(state), widget.changes))),
+        ],
         Text(
             current == null
                 ? 'Pick the most this device may use. Other devices keep their full speed.'
@@ -126,7 +130,7 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
                         () => _error = submitPlan(SpeedLimits.clear(state, widget.mac, widget.deviceName), widget.changes)))),
           ],
         ]),
-        Text('The same speed applies to downloads and uploads.', style: SfText.sub.copyWith(color: c.muted, fontSize: 12)),
+        Text('The same speed applies to downloads and uploads, and the limit stays after a restart.', style: SfText.sub.copyWith(color: c.muted, fontSize: 12)),
       ],
     ]);
   }

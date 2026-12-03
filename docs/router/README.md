@@ -83,8 +83,15 @@ ssh root@192.168.1.1 "rm /usr/share/rpcd/acl.d/shaazifi.json && /etc/init.d/rpcd
 
 `shaazifi.json` also covers these:
 
-- **Speed limits** read and change the `nft-qos` config (one `client` section per limited
-  device) and run `/etc/init.d/nft-qos restart`. The add-on comes from the App Store.
+- **Speed limits** need no add-on. The app keeps its own firewall file,
+  `/etc/nftables.d/50-zashfi-limits.nft`, which fw4 loads inside `table inet fw4` on every
+  start and reload, so limits survive reboots. Each limited device gets a download and an
+  upload limit, matched by its hardware address and by the IPv4 and IPv6 addresses it uses.
+  The app writes the file with rpcd `file write` (only that path, and only a file the app
+  itself would generate), runs `/sbin/fw4 check` (the old file goes back if it fails), then
+  `/etc/init.d/firewall reload`. Limits only touch forwarded traffic, so they never cut the
+  phone off from the router. Flow offloading lets traffic skip them; the app warns and can
+  turn it off. Needs OpenWrt 22.03 or newer (fw4).
 - **Who can join** changes `macfilter` and `maclist` on a `wireless` wifi-iface. An allow list
   always keeps the phone that makes the change, and a block list can't name it.
 - **AdGuard for every device** sets `server` and `noresolv` on the `dhcp` dnsmasq section,

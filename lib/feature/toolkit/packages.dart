@@ -207,15 +207,6 @@ class StoreCatalogue {
       featured: true,
     ),
     StoreApp(
-      id: 'nftqos',
-      title: 'Speed limits',
-      tagline: 'Cap the speed of any one device',
-      about: 'Lets you slow down a single device, like a games console downloading updates or a tablet streaming '
-          'all day, so everyone else stays fast. Set a limit from the device\'s page in ZashFi.',
-      category: StoreCategory.speed,
-      packages: ['nft-qos', 'luci-app-nft-qos'],
-    ),
-    StoreApp(
       id: 'nlbwmon',
       title: 'Usage tracker',
       tagline: 'See how much data each device uses',
