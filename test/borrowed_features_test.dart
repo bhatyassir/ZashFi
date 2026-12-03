@@ -374,4 +374,16 @@ void main() {
       expect(shell.ran, isEmpty);
     });
   });
+
+  group('router identity for one-tap setup', () {
+    test('trusted the first time and when it matches, refused when it changed', () {
+      final id = SshSetupShell.keyId('ssh-ed25519', [0x0a, 0xff, 0x01]);
+      expect(id, 'ssh-ed25519 0a:ff:01');
+      expect(SshSetupShell.keyId('ssh-ed25519', 'SHA256:abc+/='.codeUnits), 'ssh-ed25519 SHA256:abc+/=');
+      expect(SshSetupShell.trust(null, id), isTrue);
+      expect(SshSetupShell.trust('', id), isTrue);
+      expect(SshSetupShell.trust(id, id), isTrue);
+      expect(SshSetupShell.trust('ssh-ed25519 00:00:00', id), isFalse);
+    });
+  });
 }

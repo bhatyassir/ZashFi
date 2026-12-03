@@ -18,6 +18,7 @@ class SpeedLimitCard extends StatefulWidget {
     required this.changes,
     this.onSetup,
     this.onReconnect,
+    this.onForgetRouterIdentity,
   });
   final String mac, deviceName, ip;
 
@@ -26,6 +27,9 @@ class SpeedLimitCard extends StatefulWidget {
 
   /// Signs in again so the router's new permissions apply.
   final VoidCallback? onReconnect;
+
+  /// Forgets the router's remembered SSH identity, after the person replaced or reset it.
+  final VoidCallback? onForgetRouterIdentity;
 
   /// Reads the router's limits file and firewall settings.
   final Future<SpeedLimitState> Function() load;
@@ -143,6 +147,11 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
         if (widget.onSetup != null) ...[
           SfField(controller: _password, label: 'Router password', secret: true),
           if (_setupError != null) Text(_setupError!, style: SfText.sub.copyWith(color: c.bad)),
+          if (_setupError == SshSetupShell.changedMessage && widget.onForgetRouterIdentity != null)
+            GhostButton('Forget old router', onPressed: () {
+              widget.onForgetRouterIdentity!();
+              setState(() => _setupError = null);
+            }),
           PrimaryButton(_settingUp ? 'Setting up…' : 'Set up speed limits', onPressed: _settingUp ? null : _setup),
           Text('Uses SSH once to add the app\'s permission file. The password is not saved.',
               style: SfText.sub.copyWith(color: c.muted, fontSize: 12)),

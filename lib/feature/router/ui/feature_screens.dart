@@ -854,7 +854,7 @@ class WifiNetworkScreen extends StatelessWidget {
           final metrics = [
             ViewRow('Band', value: network.band),
             ViewRow('Security', value: network.security),
-            ViewRow('Connected', value: clients == null ? 'Unavailable' : '${clients.length} devices'),
+            ViewRow('Connected', value: clients == null ? 'Unavailable' : devicesText(clients.length)),
             ...?settings?.rows,
           ].where((r) => r.value.isNotBlank).toList();
           final changes = this.changes;
@@ -870,9 +870,9 @@ class WifiNetworkScreen extends StatelessWidget {
               ]),
               ...metricGrid(metrics),
             ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const SectionTitle('Connected devices'),
-              if (clients != null) Pill('${clients.length} devices', tone: PillTone.off),
+            Row(children: [
+              const Expanded(child: SectionTitle('Connected devices')),
+              if (clients != null) Pill(devicesText(clients.length), tone: PillTone.off),
             ]),
             SfList(children: [
               if (clients == null || clients.isEmpty)

@@ -16,7 +16,8 @@ import 'router_discovery.dart';
  *   3. /etc/init.d/rpcd reload                            (the router reads the new list)
  *
  * The password is only used for this one connection and is never stored. Only private
- * addresses are contacted.
+ * addresses are contacted. The router's SSH identity (host key) is remembered the first time;
+ * if a different device answers later, setup stops before the password is sent.
  */
 
 /// The SSH side, so tests can stand in for it.
@@ -93,8 +94,23 @@ class SshSetupShell implements SetupShell {
   SshSetupShell._(this._client);
   final SSHClient _client;
 
+  /// The text kept for a host key: its type and fingerprint. dartssh2 hands the fingerprint
+  /// over as text ("SHA256:..."); raw bytes are written as hex.
+  static String keyId(String type, List<int> fingerprint) => fingerprint.every((b) => b > 0x20 && b < 0x7f)
+      ? '$type ${String.fromCharCodes(fingerprint)}'
+      : '$type ${fingerprint.map((b) => b.toRadixString(16).padLeft(2, '0')).join(':')}';
+
+  /// Whether to go on with a router that shows [seen]: yes the first time, or when it is the
+  /// identity remembered before.
+  static bool trust(String? known, String seen) => known == null || known.isEmpty || known == seen;
+
+  static const changedMessage = "This router's identity is not the one the app saw last time, so setup stopped "
+      'and your password was not sent. If you replaced or reset the router, tap "Forget old router" and try again.';
+
   /// Connects to [host]:22. Throws [SetupLoginFailed] with a plain message on failure.
-  static Future<SshSetupShell> connect(String host, String password, {String user = 'root'}) async {
+  /// [knownKey] is the identity remembered for this router; [onNewKey] gets it the first time.
+  static Future<SshSetupShell> connect(String host, String password,
+      {String user = 'root', String? knownKey, void Function(String key)? onNewKey}) async {
     if (!RouterDiscovery.isPrivate(host)) throw const SetupLoginFailed('Setup only works with a router on your home network.');
     final SSHSocket socket;
     try {
@@ -103,18 +119,27 @@ class SshSetupShell implements SetupShell {
       throw const SetupLoginFailed("Couldn't reach the router's SSH service. Make sure SSH is turned on "
           '(System > Administration in the router pages).');
     }
+    var changed = false;
     final client = SSHClient(
       socket,
       username: user,
       onPasswordRequest: () => password,
-      // A router on the home network the person is signed in to; there is no earlier key to compare with.
-      onVerifyHostKey: (_, _) => true,
+      // Trust on first use: the key is checked before the password is sent.
+      onVerifyHostKey: (type, fingerprint) {
+        final seen = keyId(type, fingerprint);
+        if (!trust(knownKey, seen)) {
+          changed = true;
+          return false;
+        }
+        if (knownKey == null || knownKey.isEmpty) onNewKey?.call(seen);
+        return true;
+      },
     );
     try {
       await client.authenticated.timeout(const Duration(seconds: 15));
     } catch (_) {
       client.close();
-      throw const SetupLoginFailed('The router did not accept that password.');
+      throw SetupLoginFailed(changed ? changedMessage : 'The router did not accept that password.');
     }
     return SshSetupShell._(client);
   }

@@ -750,3 +750,6 @@ Future<void> copyText(BuildContext context, String text, [String done = 'Copied'
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(done)));
 }
+
+/// "1 device", "3 devices".
+String devicesText(int n) => n == 1 ? '1 device' : '$n devices';

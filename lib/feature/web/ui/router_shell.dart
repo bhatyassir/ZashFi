@@ -101,7 +101,9 @@ class _RouterShellState extends State<RouterShell> {
     final host = parsedUrl?.host ?? '';
     final acl = await rootBundle.loadString('docs/router/shaazifi.json');
     try {
-      final shell = await SshSetupShell.connect(host, password);
+      final shell = await SshSetupShell.connect(host, password,
+          knownKey: container.store.getString(_hostKeyKey),
+          onNewKey: (key) => unawaited(container.store.setString(_hostKeyKey, key)));
       return await RouterSetup.install(shell, acl);
     } on SetupLoginFailed catch (e) {
       return SetupFailed(e.message);
@@ -109,6 +111,11 @@ class _RouterShellState extends State<RouterShell> {
       return const SetupFailed('Setup did not finish. Nothing was changed.');
     }
   }
+
+  String get _hostKeyKey => 'ssh_host_key_${currentProfile.id}';
+
+  /// After a router is replaced or reset, its new identity is learned on the next setup.
+  void _forgetHostKey() => unawaited(container.store.setString(_hostKeyKey, ''));
 
   /// This phone's own addresses, to find it among the router's devices.
   List<String> _phoneIps = const [];
@@ -355,7 +362,10 @@ class _RouterShellState extends State<RouterShell> {
             onOpen: (webUi) => go(nav.openMore(MoreRouterPages(webUi, featureId))),
           );
 
-  String? get subTitle {
+  String? get subTitle => titleOf(nav);
+
+  /// The name of the screen [nav] shows, when it is not a main tab.
+  String? titleOf(ShellNavState nav) {
     if (nav.deviceMac != null) return 'Device details';
     if (nav.wifiNetwork != null) return 'Network details';
     if (nav.parentalMac != null) return 'Parental controls';
@@ -528,7 +538,8 @@ class _RouterShellState extends State<RouterShell> {
     if (previous?.deviceMac != null) return 'device';
     if (previous?.familyProfileId != null) return 'profile';
     if (previous?.queryLogOpen ?? false) return 'Query log';
-    return (previous?.tab ?? nav.tab).label;
+    // The page Back really returns to, e.g. "Back to App store" rather than "Back to More".
+    return previous == null ? nav.tab.label : (titleOf(previous) ?? previous.tab.label);
   }
 
   Widget _body(BuildContext context, DeviceList? deviceList, FeatureView? liveTraffic, LoadHolder<FeatureView> trafficHolder) {
@@ -568,6 +579,7 @@ class _RouterShellState extends State<RouterShell> {
                   load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
                   changes: changes,
                   onSetup: isDemo ? null : _setUpRouter,
+                  onForgetRouterIdentity: isDemo ? null : _forgetHostKey,
                   onReconnect: () => setState(() => isReconnecting = true),
                 ),
               ],

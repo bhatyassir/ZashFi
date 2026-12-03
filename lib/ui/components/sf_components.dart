@@ -132,7 +132,7 @@ class SfListRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(children: [
+          child: LayoutBuilder(builder: (context, box) => Row(children: [
             if (leading != null) ...[leading!, const SizedBox(width: 12)],
             if (icon != null) ...[
               hue != null ? HueTile(icon: icon!, hue: hue!) : IconTile(icon: icon!, live: iconLive),
@@ -151,8 +151,15 @@ class SfListRow extends StatelessWidget {
                       style: (subtitleMono ? SfText.mono : SfText.sub).copyWith(color: c.muted)),
               ]),
             ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-          ]),
+            if (trailing != null) ...[
+              const SizedBox(width: 12),
+              // On a narrow screen with large text the trailing part shrinks instead of overflowing.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: trailing!),
+              ),
+            ],
+          ])),
         ),
       ),
     );

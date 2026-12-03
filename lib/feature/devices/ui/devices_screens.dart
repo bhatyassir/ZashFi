@@ -975,7 +975,7 @@ class _FamilyProfilesViewState extends State<FamilyProfilesView> {
     );
     return [
       PageHeading(profile.label,
-          subtitle: 'Family profile · ${profile.macs.length} devices',
+          subtitle: 'Family profile · ${devicesText(profile.macs.length)}',
           status: pausedByFamily ? 'Family pause' : (profile.paused ? 'Paused' : null),
           tone: PillTone.warn),
       if (canChange && profile.members.isNotEmpty)

@@ -888,7 +888,7 @@ class _AllDevicesScreenState extends State<AllDevicesScreen> {
           summary: "The last device list seen on each saved router. Open a router's Devices tab to update it."),
       SfField(controller: _q, label: 'Search name, address or hardware address', onChanged: (_) => setState(() {})),
       for (final r in _cache.values)
-        Text('${r.routerName}: ${r.devices.length} devices · ${_timeText(r.time)}', style: SfText.sub.copyWith(color: c.muted)),
+        Text('${r.routerName}: ${devicesText(r.devices.length)} · ${_timeText(r.time)}', style: SfText.sub.copyWith(color: c.muted)),
       if (found.isEmpty)
         Note(_cache.isEmpty ? 'No device lists yet.' : 'Nothing matches.')
       else

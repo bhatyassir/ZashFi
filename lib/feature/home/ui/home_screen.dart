@@ -195,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(children: [
           const Expanded(child: SectionTitle('Top connected devices')),
           const SizedBox(width: 8),
-          PageLink(d.clients == null ? 'Devices' : '${d.clients!.total} devices', onTap: widget.onOpenRouterTab),
+          PageLink(d.clients == null ? 'Devices' : devicesText(d.clients!.total), onTap: widget.onOpenRouterTab),
         ]),
         if (ranked.isEmpty) Text('No connected devices to show.', style: SfText.sub.copyWith(color: c.muted)),
         for (final (device, rate) in ranked)
