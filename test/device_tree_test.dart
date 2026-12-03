@@ -1,0 +1,49 @@
+import 'package:material_ui/material_ui.dart' hide FormField;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zashfi/app_container.dart';
+import 'package:zashfi/main.dart';
+
+void main() {
+  testWidgets('the Devices tab opens as a live tree with the pull-up desk', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    await tester.pumpWidget(ZashFiApp(container: AppContainer.inMemory()));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.textContaining('Try the demo').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Devices').last);
+    await tester.pump(const Duration(seconds: 1));
+
+    // The tree: internet, router, branches, devices.
+    expect(find.text('Internet'), findsOneWidget);
+    expect(find.text('ZashFi router'), findsOneWidget);
+    expect(find.text('Cable'), findsOneWidget);
+    expect(find.text('5 GHz'), findsOneWidget);
+
+    // The busiest device is open in the desk to start with, with its pause button.
+    expect(find.text('Smart TV'), findsNWidgets(2));
+    expect(find.text('Pause internet'), findsOneWidget);
+
+    // Tapping another device swaps the desk to it.
+    await tester.tap(find.text('Office laptop').first);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Office laptop'), findsNWidgets(2));
+    expect(find.text('Smart TV'), findsOneWidget);
+
+    // Paused and offline devices say so in the tree.
+    expect(find.text('Paused'), findsWidgets);
+    expect(find.text('Offline'), findsWidgets);
+
+    // The list is one tap away, and back again.
+    await tester.tap(find.text('List view'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Tree view'), findsOneWidget);
+    expect(find.text('ZashFi router'), findsNothing);
+    await tester.tap(find.text('Tree view'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('ZashFi router'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
+  });
+}

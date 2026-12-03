@@ -22,6 +22,7 @@ import '../../adguard/ui/ag_page_screen.dart';
 import '../../demo/demo_mode.dart';
 import '../../devices/devices.dart';
 import '../../devices/family_profiles.dart';
+import '../../devices/ui/device_tree.dart';
 import '../../devices/ui/devices_screens.dart';
 import '../../guestqr/guest_qr.dart';
 import '../../home/home_models.dart';
@@ -191,6 +192,12 @@ class _RouterShellState extends State<RouterShell> {
   String deviceKind = 'All devices';
   DeviceSort deviceSort = DeviceSort.traffic;
   Set<String> collapsedNetworks = {};
+
+  /// The Devices tab shows the live tree unless the person switched to the list.
+  bool deviceTree = true;
+
+  /// The device open in the tree's desk; null picks the busiest one.
+  String? treeMac;
   String moreFilter = '';
 
   String _origin() {
@@ -542,6 +549,48 @@ class _RouterShellState extends State<RouterShell> {
     return previous == null ? nav.tab.label : (titleOf(previous) ?? previous.tab.label);
   }
 
+  /// The page for one device: full screen, or inside the Devices tree's desk when [scrollController] is given.
+  Widget _deviceDetail(DeviceList list, Device selected, LoadHolder<FeatureView> trafficHolder, {ScrollController? scrollController}) {
+    final ifnames = list.wifiClients.entries.where((e) => e.value.contains(selected.mac)).toList();
+    final ifname = ifnames.length == 1 ? ifnames.single.key : null;
+    final wireless = holderFor(Features.byId('wireless')!);
+    Widget detail = Watch<LoadState<FeatureView>>(wireless.state, (context, ws) {
+      final wifi = loadedValue(ws);
+      final matches = ifname == null ? const <WifiNetworkDetail>[] : (wifi?.wifiNetworks ?? const []).where((n) => n.key.ifname == ifname).toList();
+      final network = matches.length == 1 ? matches.single : null;
+      return DeviceDetailScreen(
+        scrollController: scrollController,
+        embedded: scrollController != null,
+        device: selected,
+        devices: list,
+        traffic: trafficHolder,
+        usage: holderFor(Features.byId('usage')!),
+        changes: changes,
+        demo: isDemo,
+        routerIp: parsedUrl?.host ?? '',
+        onParental: () => go(nav.openParental(selected.mac)),
+        routerPageAction: routerPageAction?.call('Open in the router pages', 'devices') ?? const SizedBox.shrink(),
+        networkName: network?.name,
+        onNetwork: network == null ? null : () => go(nav.openWifiNetwork(network.key)),
+        extra: [
+          SpeedLimitCard(
+            key: ValueKey('limit-${selected.mac}'),
+            mac: selected.mac,
+            deviceName: selected.name,
+            ip: selected.ip,
+            load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
+            changes: changes,
+            onSetup: isDemo ? null : _setUpRouter,
+            onForgetRouterIdentity: isDemo ? null : _forgetHostKey,
+            onReconnect: () => setState(() => isReconnecting = true),
+          ),
+        ],
+      );
+    });
+    if (ifname != null && wireless.state.value is Loading) detail = Poll.holder(wireless, child: detail);
+    return detail;
+  }
+
   Widget _body(BuildContext context, DeviceList? deviceList, FeatureView? liveTraffic, LoadHolder<FeatureView> trafficHolder) {
     final route = nav;
     if (route.deviceMac != null) {
@@ -551,42 +600,7 @@ class _RouterShellState extends State<RouterShell> {
         content: (context, list, _) {
           final selected = list.devices.where((d) => d.mac == route.deviceMac).firstOrNull;
           if (selected == null) return const Padding(padding: EdgeInsets.all(16), child: Note('This device is unavailable.'));
-          final ifnames = list.wifiClients.entries.where((e) => e.value.contains(selected.mac)).toList();
-          final ifname = ifnames.length == 1 ? ifnames.single.key : null;
-          final wireless = holderFor(Features.byId('wireless')!);
-          Widget detail = Watch<LoadState<FeatureView>>(wireless.state, (context, ws) {
-            final wifi = loadedValue(ws);
-            final matches = ifname == null ? const <WifiNetworkDetail>[] : (wifi?.wifiNetworks ?? const []).where((n) => n.key.ifname == ifname).toList();
-            final network = matches.length == 1 ? matches.single : null;
-            return DeviceDetailScreen(
-              device: selected,
-              devices: list,
-              traffic: trafficHolder,
-              usage: holderFor(Features.byId('usage')!),
-              changes: changes,
-              demo: isDemo,
-              routerIp: parsedUrl?.host ?? '',
-              onParental: () => go(nav.openParental(selected.mac)),
-              routerPageAction: routerPageAction?.call('Open in the router pages', 'devices') ?? const SizedBox.shrink(),
-              networkName: network?.name,
-              onNetwork: network == null ? null : () => go(nav.openWifiNetwork(network.key)),
-              extra: [
-                SpeedLimitCard(
-                  key: ValueKey('limit-${selected.mac}'),
-                  mac: selected.mac,
-                  deviceName: selected.name,
-                  ip: selected.ip,
-                  load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
-                  changes: changes,
-                  onSetup: isDemo ? null : _setUpRouter,
-                  onForgetRouterIdentity: isDemo ? null : _forgetHostKey,
-                  onReconnect: () => setState(() => isReconnecting = true),
-                ),
-              ],
-            );
-          });
-          if (ifname != null && wireless.state.value is Loading) detail = Poll.holder(wireless, child: detail);
-          return detail;
+          return _deviceDetail(list, selected, trafficHolder);
         },
       );
     }
@@ -620,9 +634,28 @@ class _RouterShellState extends State<RouterShell> {
           ),
         );
       case MainTab.devices:
+        if (deviceTree) {
+          return Poll.holder(
+            trafficHolder,
+            child: DeviceTreeScreen(
+              holder: devicesHolder,
+              onSignInAgain: signOut,
+              filter: deviceFilter,
+              onFilterChange: (v) => setState(() => deviceFilter = v),
+              kind: deviceKind,
+              onKindChange: (v) => setState(() => deviceKind = v),
+              liveTraffic: liveTraffic,
+              selectedMac: treeMac,
+              onSelect: (mac) => setState(() => treeMac = mac),
+              desk: (list, device, controller) => _deviceDetail(list, device, trafficHolder, scrollController: controller),
+              onListView: () => setState(() => deviceTree = false),
+            ),
+          );
+        }
         return Poll.holder(
           trafficHolder,
           child: DevicesScreen(
+            onTreeView: () => setState(() => deviceTree = true),
             holder: devicesHolder,
             onSignInAgain: signOut,
             onOpenDevice: (d) => go(nav.openDevice(d.mac)),
