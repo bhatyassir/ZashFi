@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zashfi/feature/home/home_repository.dart';
@@ -6,6 +8,7 @@ import 'package:zashfi/feature/router/phase3.dart';
 import 'package:zashfi/feature/router/router_changes.dart';
 import 'package:zashfi/feature/router/router_reader.dart';
 import 'package:zashfi/feature/routers/router_discovery.dart';
+import 'package:zashfi/feature/routers/router_setup.dart';
 import 'package:zashfi/feature/toolkit/adguard_dns.dart';
 import 'package:zashfi/feature/toolkit/speed_limits.dart';
 import 'package:zashfi/feature/toolkit/temperature.dart';
@@ -51,6 +54,23 @@ class FileRouter implements UbusCaller {
     if (ubusObject == 'file' && method == 'exec' && args['command'] == '/sbin/fw4') return {'code': checkCode};
     return {};
   }
+}
+
+class FakeShell implements SetupShell {
+  FakeShell(this.codes);
+  final Map<String, int> codes;
+  final ran = <String>[];
+  String? received;
+  bool closed = false;
+  @override
+  Future<(int, String)> run(String command, {Uint8List? stdin}) async {
+    ran.add(command);
+    if (stdin != null) received = utf8.decode(stdin);
+    return (codes[command] ?? 0, '');
+  }
+
+  @override
+  Future<void> close() async => closed = true;
 }
 
 class FakeNet implements DiscoveryNet {
@@ -321,6 +341,32 @@ void main() {
       expect(found.last.https, isFalse);
       expect(last.$1, last.$2);
       expect(net.knocked.every(RouterDiscovery.isPrivate), isTrue);
+    });
+  });
+
+  group('one-tap router setup', () {
+    final acl = File('docs/router/shaazifi.json').readAsStringSync();
+
+    test('installs the shipped permission file with three fixed commands', () async {
+      expect(RouterSetup.isValidAcl(acl), isTrue);
+      expect(acl, contains(SpeedLimits.path));
+      final shell = FakeShell({});
+      expect(await RouterSetup.install(shell, acl), isA<SetupDone>());
+      expect(shell.ran, [RouterSetup.writeCommand, RouterSetup.checkCommand, RouterSetup.reloadCommand]);
+      expect(shell.received, acl);
+      expect(shell.closed, isTrue);
+    });
+
+    test('a file the router cannot read is removed, not installed', () async {
+      final shell = FakeShell({RouterSetup.checkCommand: 1});
+      expect(await RouterSetup.install(shell, acl), isA<SetupFailed>());
+      expect(shell.ran, [RouterSetup.writeCommand, RouterSetup.checkCommand, RouterSetup.cleanupCommand]);
+    });
+
+    test('refuses anything but the app\'s own file', () async {
+      final shell = FakeShell({});
+      expect(await RouterSetup.install(shell, '{"evil": {}}'), isA<SetupFailed>());
+      expect(shell.ran, isEmpty);
     });
   });
 }

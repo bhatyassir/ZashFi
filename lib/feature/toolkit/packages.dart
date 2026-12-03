@@ -317,6 +317,25 @@ class StoreCatalogue {
       category: StoreCategory.tools,
       packages: ['iperf3'],
     ),
+    StoreApp(
+      id: 'dawn',
+      title: 'Smart roaming',
+      tagline: 'Phones hop to the best Wi-Fi spot by themselves',
+      about: 'With more than one router or access point, this nudges each phone and laptop to the strongest '
+          'one and the faster band as you move around the home, so calls and videos don\'t stall.',
+      category: StoreCategory.speed,
+      packages: ['dawn', 'luci-app-dawn'],
+    ),
+    StoreApp(
+      id: 'untangled',
+      title: 'UnTangled Mesh',
+      tagline: 'One Wi-Fi name across all your routers',
+      about: 'Joins extra routers into one mesh with a single Wi-Fi name and password. Manage it from Mesh Wi-Fi '
+          'in ZashFi. It comes from the UnTangled feed, so it is only offered on routers that have that feed.',
+      category: StoreCategory.home,
+      packages: ['untangled-mesh', 'untangled'],
+      unlocks: 'mesh',
+    ),
   ];
 
   static StoreApp? byId(String id) => apps.firstWhereOrNull((a) => a.id == id);

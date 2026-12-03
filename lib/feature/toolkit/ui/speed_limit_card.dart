@@ -4,6 +4,7 @@ import '../../../ui/common/common.dart';
 import '../../../ui/components/sf_components.dart';
 import '../../../ui/theme/theme.dart';
 import '../../router/router_changes.dart';
+import '../../routers/router_setup.dart';
 import '../speed_limits.dart';
 
 /// The "Speed limit" card on a device's page: one tap on a speed, then the usual confirmation.
@@ -15,8 +16,16 @@ class SpeedLimitCard extends StatefulWidget {
     required this.ip,
     required this.load,
     required this.changes,
+    this.onSetup,
+    this.onReconnect,
   });
   final String mac, deviceName, ip;
+
+  /// One-time router setup over SSH with the router password; null in demo mode.
+  final Future<SetupResult> Function(String password)? onSetup;
+
+  /// Signs in again so the router's new permissions apply.
+  final VoidCallback? onReconnect;
 
   /// Reads the router's limits file and firewall settings.
   final Future<SpeedLimitState> Function() load;
@@ -32,6 +41,33 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
   double? _choice;
   String? _error;
   final _custom = TextEditingController();
+  final _password = TextEditingController();
+  bool _settingUp = false, _setupDone = false;
+  String? _setupError;
+
+  Future<void> _setup() async {
+    final run = widget.onSetup;
+    if (run == null || _password.text.isEmpty) {
+      setState(() => _setupError = 'Type the router password first.');
+      return;
+    }
+    setState(() {
+      _settingUp = true;
+      _setupError = null;
+    });
+    final result = await run(_password.text);
+    if (!mounted) return;
+    _password.clear();
+    setState(() {
+      _settingUp = false;
+      switch (result) {
+        case SetupDone():
+          _setupDone = true;
+        case SetupFailed(:final message):
+          _setupError = message;
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -44,6 +80,7 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
   void dispose() {
     widget.changes.state.removeListener(_onChange);
     _custom.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -94,13 +131,22 @@ class _SpeedLimitCardState extends State<SpeedLimitCard> {
       else if (!state!.supported)
         Text("This router's firewall is too old for speed limits. They need OpenWrt 22.03 or newer.",
             style: SfText.sub.copyWith(color: c.muted))
-      else if (state.needsPermission) ...[
-        Text(
-            "One-time setup: the router's permission list doesn't let the app save speed limits yet. "
-            "Install the updated ZashFi permission file on the router once, then come back here.",
+      else if (state.needsPermission && _setupDone) ...[
+        Text('Setup done. Reconnect once so the router applies the new permissions, then set a limit.',
             style: SfText.sub.copyWith(color: c.muted)),
-        Text('It adds: write ${SpeedLimits.path} and run /sbin/fw4 check.',
-            style: SfText.mono.copyWith(color: c.muted, fontSize: 11.5)),
+        if (widget.onReconnect != null) PrimaryButton('Reconnect', onPressed: widget.onReconnect!),
+      ] else if (state.needsPermission) ...[
+        Text(
+            'Speed limits need a one-time setup on the router. Type the router password (the one for '
+            'the router pages) and the app sets it up for you.',
+            style: SfText.sub.copyWith(color: c.muted)),
+        if (widget.onSetup != null) ...[
+          SfField(controller: _password, label: 'Router password', secret: true),
+          if (_setupError != null) Text(_setupError!, style: SfText.sub.copyWith(color: c.bad)),
+          PrimaryButton(_settingUp ? 'Setting up…' : 'Set up speed limits', onPressed: _settingUp ? null : _setup),
+          Text('Uses SSH once to add the app\'s permission file. The password is not saved.',
+              style: SfText.sub.copyWith(color: c.muted, fontSize: 12)),
+        ],
       ] else ...[
         if (state.offloading) ...[
           SfBanner("Limits won't hold yet: fast forwarding (flow offloading) is on, so traffic skips them. Turn it off first.",

@@ -92,6 +92,13 @@ ssh root@192.168.1.1 "rm /usr/share/rpcd/acl.d/shaazifi.json && /etc/init.d/rpcd
   `/etc/init.d/firewall reload`. Limits only touch forwarded traffic, so they never cut the
   phone off from the router. Flow offloading lets traffic skip them; the app warns and can
   turn it off. Needs OpenWrt 22.03 or newer (fw4).
+
+  **One-tap setup:** when the router's permission list lacks these entries, the Speed limit
+  card offers "Set up speed limits". It asks for the router password once, connects over SSH
+  (dropbear, password login) and runs exactly three commands: write this file to
+  `/usr/share/rpcd/acl.d/shaazifi.json.new`, keep it only if `jsonfilter` can read it, then
+  `/etc/init.d/rpcd reload`. The password is not stored. Reconnect afterwards so the new
+  permissions apply to the app's session.
 - **Who can join** changes `macfilter` and `maclist` on a `wireless` wifi-iface. An allow list
   always keeps the phone that makes the change, and a block list can't name it.
 - **AdGuard for every device** sets `server` and `noresolv` on the `dhcp` dnsmasq section,

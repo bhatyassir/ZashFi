@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart' hide FormField;
 
 import '../../../app_container.dart';
@@ -41,6 +42,7 @@ import '../../router/ui/tools_screens.dart';
 import '../../settings/router_settings_handler.dart';
 import '../../settings/ui/settings_screens.dart';
 import '../../routers/router_discovery.dart';
+import '../../routers/router_setup.dart';
 import '../../toolkit/adguard_dns.dart';
 import '../../toolkit/speed_limits.dart';
 import '../../toolkit/ui/adguard_dns_card.dart';
@@ -93,6 +95,20 @@ class _RouterShellState extends State<RouterShell> {
 
   late final bool isDemo = DemoMode.isDemo(widget.profile);
   late final String routerAddress = session.endpoint;
+
+  /// One-time setup: installs the app's permission file on the router over SSH.
+  Future<SetupResult> _setUpRouter(String password) async {
+    final host = parsedUrl?.host ?? '';
+    final acl = await rootBundle.loadString('docs/router/shaazifi.json');
+    try {
+      final shell = await SshSetupShell.connect(host, password);
+      return await RouterSetup.install(shell, acl);
+    } on SetupLoginFailed catch (e) {
+      return SetupFailed(e.message);
+    } catch (_) {
+      return const SetupFailed('Setup did not finish. Nothing was changed.');
+    }
+  }
 
   /// This phone's own addresses, to find it among the router's devices.
   List<String> _phoneIps = const [];
@@ -551,6 +567,8 @@ class _RouterShellState extends State<RouterShell> {
                   ip: selected.ip,
                   load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
                   changes: changes,
+                  onSetup: isDemo ? null : _setUpRouter,
+                  onReconnect: () => setState(() => isReconnecting = true),
                 ),
               ],
             );
