@@ -10,6 +10,7 @@ import '../../../ui/theme/theme.dart';
 import '../../router/feature_models.dart';
 import '../../router/phase3.dart';
 import '../devices.dart';
+import '../makers.dart';
 import 'devices_screens.dart';
 
 /// The branches of the tree, in the order they are drawn.
@@ -62,9 +63,10 @@ class DeviceTreeScreen extends StatelessWidget {
     final c = SfTheme.of(context);
     final base = list.devices;
     final shown = filterDevices(base, filter, kind);
-    double rate(Device d) => d.online && !d.blocked ? (matchDeviceRate(d, base, liveTraffic) ?? 0) : 0;
+    double? rate(Device d) => d.online && !d.blocked ? matchDeviceRate(d, base, liveTraffic) : 0;
     final selected = base.where((d) => d.mac == selectedMac).firstOrNull ??
-        (stableSorted(base.where((d) => d.online).toList(), (a, b) => rate(b).compareTo(rate(a))).firstOrNull ?? base.firstOrNull);
+        (stableSorted(base.where((d) => d.online && d.hasName).toList(), (a, b) => (rate(b) ?? 0).compareTo(rate(a) ?? 0)).firstOrNull ??
+            base.firstOrNull);
     final picture = liveTraffic?.bandwidth;
     final networks = <String, DeviceNetwork>{};
     for (final n in base.map((d) => d.network).whereType<DeviceNetwork>()) {
@@ -195,7 +197,8 @@ class LiveDeviceTree extends StatefulWidget {
     this.downText,
   });
   final List<Device> devices;
-  final double Function(Device) rateOf;
+  /// Live speed in bytes a second; null when the router gave no reading for it.
+  final double? Function(Device) rateOf;
   final String? selectedMac;
   final ValueChanged<String> onSelect;
   final String? downText;
@@ -208,6 +211,20 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
   final _frame = ValueNotifier<int>(0);
   final Map<String, double> _phase = {};
   Duration _last = Duration.zero;
+  MakerTable? _makers = Makers.cached;
+
+  /// Branches whose unnamed devices are unfolded.
+  final Set<Connection> _open = {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (_makers == null) {
+      Makers.load().then((t) {
+        if (mounted) setState(() => _makers = t);
+      }, onError: (_) {});
+    }
+  }
 
   static const internetY = 0.0, routerY = 62.0, branchY = 122.0, firstY = 186.0, step = 60.0;
   static const internetH = 40.0, routerH = 34.0, branchH = 32.0, deviceH = 44.0;
@@ -227,7 +244,7 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
     final dt = _last == Duration.zero ? 0.0 : (now - _last).inMicroseconds / 1e6;
     _last = now;
     for (final d in widget.devices) {
-      final speed = _speed(widget.rateOf(d));
+      final speed = _speed(widget.rateOf(d) ?? 0);
       if (speed > 0) _phase[d.mac] = ((_phase[d.mac] ?? 0) + speed * dt * 0.36) % 1;
     }
     _frame.value++;
@@ -254,12 +271,11 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
       final n = branches.length;
       final colW = math.max(box.maxWidth / n, 92.0);
       final width = colW * n;
-      final rows = branches.fold<int>(0, (m, b) => math.max(m, b.$3.length));
-      final height = firstY + rows * step;
       final cx = width / 2;
       final boxW = math.min(colW - 10, 160.0);
       final lines = <_Branch>[];
       final children = <Widget>[];
+      var rowsUsed = 0;
       Widget node(double x, double y, double w, double h, String title, String? sub, Color border,
               {Color? fill, Color? ink, VoidCallback? onTap, String? semantics, bool faded = false}) =>
           Positioned(
@@ -300,26 +316,53 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
         final (_, label, devices) = branches[i];
         final bx = colW * (i + 0.5);
         children.add(node(bx, branchY, math.min(boxW, 110), branchH, label, null, c.accent));
-        for (var k = 0; k < devices.length; k++) {
-          final d = devices[k];
-          final y = firstY + k * step;
+        final named = devices.where((d) => d.hasName).toList();
+        final unnamed = devices.where((d) => !d.hasName).toList()
+          ..sort((a, b) => (a.onlyLinkLocal ? 1 : 0).compareTo(b.onlyLinkLocal ? 1 : 0));
+        final grouped = unnamed.length >= 2;
+        final conn = branches[i].$1;
+        final open = !grouped || _open.contains(conn) || unnamed.any((d) => d.mac == widget.selectedMac);
+        var k = 0;
+        void leaf(Device d) {
+          final y = firstY + k++ * step;
           final rate = widget.rateOf(d);
           final chosen = d.mac == widget.selectedMac;
-          final state = !d.online ? 'Offline' : d.blocked ? 'Paused' : RealtimeStats.rateText(rate);
+          final state = !d.online
+              ? 'Offline'
+              : d.blocked
+                  ? 'Paused'
+                  : rate == null
+                      ? (d.hasName ? 'Online' : (d.onlyLinkLocal ? 'IPv6 only' : d.ip))
+                      : RealtimeStats.rateText(rate);
+          final title = deviceLabel(d.name, d.ip, d.mac, _makers);
           lines.add(_Branch(d.mac, chosen, Offset(cx, internetY + internetH), Offset(bx, branchY + branchH), Offset(bx, y), cx, routerY, routerH, bx, branchY));
-          children.add(node(bx, y, boxW, deviceH, d.name, state,
+          children.add(node(bx, y, boxW, deviceH, title, state,
               chosen ? c.accent : d.blocked ? c.warn : d.online ? c.muted.withValues(alpha: 0.45) : c.line,
               fill: chosen ? c.accent : null,
-              ink: chosen ? c.accentInk : null,
+              ink: chosen ? c.accentInk : (d.hasName ? null : c.muted),
               faded: !d.online && !chosen,
               onTap: () => widget.onSelect(d.mac),
-              semantics: '${d.name}, $state'));
+              semantics: '$title, $state'));
         }
+
+        named.forEach(leaf);
+        if (grouped) {
+          final y = firstY + k++ * step;
+          lines.add(_Branch('group-$i', false, Offset(cx, internetY + internetH), Offset(bx, branchY + branchH), Offset(bx, y), cx, routerY, routerH, bx, branchY));
+          children.add(node(bx, y, boxW, deviceH, '${unnamed.length} unnamed ${open ? '▾' : '▸'}', open ? 'Tap to fold' : 'Tap to show',
+              c.line,
+              fill: c.sunk,
+              ink: c.muted,
+              onTap: () => setState(() => _open.contains(conn) ? _open.remove(conn) : _open.add(conn)),
+              semantics: '${unnamed.length} devices without a name. ${open ? 'Tap to fold them' : 'Tap to show them'}.'));
+        }
+        if (open) unnamed.forEach(leaf);
+        rowsUsed = math.max(rowsUsed, k);
       }
-      final rates = {for (final d in widget.devices) d.mac: _speed(widget.rateOf(d))};
+      final rates = {for (final d in widget.devices) d.mac: _speed(widget.rateOf(d) ?? 0)};
       final tree = SizedBox(
         width: width,
-        height: height,
+        height: firstY + rowsUsed * step,
         child: Stack(children: [
           Positioned.fill(
             child: RepaintBoundary(

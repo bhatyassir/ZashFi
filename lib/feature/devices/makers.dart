@@ -43,6 +43,19 @@ class Makers {
 
   static String? label(MakerTable? table, String mac) => isRandomized(mac) ? 'Private address' : table?.lookup(mac);
 
+  static final _place = RegExp(r'^(beijing|shenzhen|guangdong|guangzhou|hangzhou|shanghai|chongqing|qingdao|zhejiang|jiangsu|dongguan|xiamen|fujian|sichuan|wuhan|suzhou)\s+', caseSensitive: false);
+  static const _known = {'tp-link': 'TP-Link', 'd-link': 'D-Link', 'lg': 'LG', 'hp': 'HP', 'zte': 'ZTE', 'tcl': 'TCL', 'asustek': 'Asus', 'hon': 'Foxconn'};
+
+  /// A short brand from a maker's registered name: "Beijing Xiaomi Mobile Software" → "Xiaomi".
+  static String brand(String maker) {
+    final rest = maker.replaceFirst(_place, '').trim();
+    final first = rest.split(RegExp(r'[\s,.()]+')).firstWhere((w) => w.isNotEmpty, orElse: () => rest);
+    final known = _known[first.toLowerCase()];
+    if (known != null) return known;
+    if (first.length <= 2) return rest.split(RegExp(r'\s+')).take(2).join(' ');
+    return first == first.toUpperCase() && first.length > 4 ? first[0] + first.substring(1).toLowerCase() : first;
+  }
+
   static MakerTable? _cached;
   static Future<MakerTable>? _loading;
 
@@ -54,4 +67,14 @@ class Makers {
   }
 
   static MakerTable? get cached => _cached;
+}
+
+/// What to call a device on screen. The router's name when it has one; otherwise a description
+/// from its hardware address ("Xiaomi device", "Phone with a private address"), never a bare IP.
+String deviceLabel(String name, String ip, String mac, MakerTable? makers) {
+  final named = name.trim().isNotEmpty && name != ip && name.toUpperCase() != mac.toUpperCase();
+  if (named) return name;
+  if (Makers.isRandomized(mac)) return 'Private address';
+  final maker = makers?.lookup(mac);
+  return maker == null ? 'Unknown device' : '${Makers.brand(maker)} device';
 }

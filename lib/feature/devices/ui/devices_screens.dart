@@ -16,6 +16,7 @@ import '../../router/ui/traffic_widgets.dart';
 import '../device_changes.dart';
 import '../device_kind.dart';
 import '../devices.dart';
+import '../makers.dart';
 import '../family_profiles.dart';
 
 /// Pill text and tone for a device (Online / Paused / Offline).
@@ -512,9 +513,31 @@ class DeviceDetailScreen extends StatelessWidget {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(device.name, style: SfText.big.copyWith(color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text([DeviceKind.guess(device.name, null).label, status, device.ip].where((s) => s.trim().isNotEmpty).join(' · '),
-                  style: SfText.sub.copyWith(color: c.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(deviceLabel(device.name, device.ip, device.mac, Makers.cached),
+                  style: SfText.big.copyWith(color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                  [
+                    if (device.hasName) DeviceKind.guess(device.name, null).label,
+                    status,
+                    device.ip,
+                    if (!device.hasName) device.mac,
+                  ].where((s) => s.trim().isNotEmpty).join(' · '),
+                  style: SfText.sub.copyWith(color: c.muted),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              if (!device.hasName && !demo)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                    onPressed: () => showEditDialog(context,
+                        title: 'Give it a name',
+                        label: 'Name',
+                        initial: '',
+                        onSave: (v) => changes.requestResult(DeviceChanges.rename(device, v))),
+                    child: const Text('Give it a name'),
+                  ),
+                ),
             ]),
           ),
           const SizedBox(width: 8),

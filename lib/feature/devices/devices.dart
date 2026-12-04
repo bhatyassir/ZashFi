@@ -57,6 +57,13 @@ class Device {
       Device(mac, name ?? this.name, ip ?? this.ip, online, connection, fixedIp ?? this.fixedIp, blocked ?? this.blocked,
           reserveId: reserveId, blockId: blockId, network: clearNetwork ? null : (network ?? this.network));
 
+  /// False when the router knows no name for it, so the list would only show an address.
+  bool get hasName => name.trim().isNotEmpty && name != ip && name.toUpperCase() != mac.toUpperCase();
+
+  /// Known only by an IPv6 link-local address (fe80::), usually a phone's private address or a
+  /// device on another network; the router has no IPv4 address or lease for it.
+  bool get onlyLinkLocal => ip.toLowerCase().startsWith('fe80:');
+
   /// This device's address when no other online device shares it.
   String? uniqueOnlineIp(List<Device> devices) =>
       (online && ip.isNotBlank && devices.where((d) => d.ip == ip).length == 1) ? ip : null;
@@ -446,6 +453,11 @@ final DeviceList demoDevices = () {
     const Device('02:00:00:00:00:03', 'Pixel 8', '192.168.1.42', true, Connection.wifi5, null, false),
     const Device('02:00:00:00:00:05', 'Printer', '192.168.1.60', true, Connection.wired, '192.168.1.60', false),
     const Device('02:00:00:00:00:06', 'Desktop PC', '192.168.1.12', false, Connection.unknown, null, false),
+    // Devices the router knows no name for, as on most real networks.
+    const Device('00:9E:C8:41:22:07', '192.168.1.105', '192.168.1.105', true, Connection.wifi24, null, false),
+    const Device('9E:41:0B:77:D2:18', '192.168.1.103', '192.168.1.103', true, Connection.wifi24, null, false),
+    const Device('00:0A:EB:5C:10:3A', '192.168.1.163', '192.168.1.163', true, Connection.wired, null, false),
+    const Device('EE:E3:E3:7D:B0:E2', 'fe80::ece3:e3ff:fe7d:b0e2', 'fe80::ece3:e3ff:fe7d:b0e2', true, Connection.wired, null, false),
   ];
   const kids = FamilyTag('f123456789abcdef', 'member', "Kids' devices");
   const bedtime = FamilyTag('f123456789abcdef', 'schedule-123456789abcdef0', "Kids' devices");
