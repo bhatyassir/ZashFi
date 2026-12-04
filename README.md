@@ -21,6 +21,9 @@ It uses a test signing certificate. Use releases from this repository for beta u
 - Interfaces and ports, live traffic, system health, kernel and system logs, services
 - Wi-Fi: networks, guest network with a QR code, mesh (with UnTangled), WireGuard peers
 - Diagnostics run on the router: ping, trace route, DNS lookup
+- Speed test with a live gauge: ping, jitter, download and upload, measured on the phone
+- Best Wi-Fi channel: the router scans its neighbours and suggests the quietest channel per band,
+  with a one-tap switch that uses the router's automatic undo
 
 **Change settings safely**
 - Wi-Fi name, password, channel, width, country and power; join another Wi-Fi network
@@ -82,10 +85,25 @@ as the fallback for settings the app does not change itself; otherwise LuCI's pa
   ```
 - **A screen says "The router does not allow this":** see "Logins other than root" above.
 
+**Router tools**
+- App store for router software: featured add-ons for home networks (AdGuard Home, Smart Queue,
+  usage tracking, Tailscale, WireGuard and more), search across every OpenWrt package, one-tap
+  install, remove and update. Packages the router needs to start are never offered for removal.
+  Uses LuCI's software helper (`luci-app-package-manager`, or `luci-app-opkg` on older OpenWrt)
+- Backup and restore: save all router settings to the phone, keep the last 10, share one, or
+  restore from a saved backup or a file. The router checks the archive first, the app saves a
+  copy of the current settings, and restoring needs RESTORE typed
+
+## Releases
+
+GitHub Actions checks every push (analyze, tests, a debug APK under the run's Artifacts) and
+publishes signed releases on the Releases page when you push a `v*` tag or run the Release
+workflow. One-time setup and steps: [docs/releasing.md](docs/releasing.md).
+
 ## Build
 
 This branch is the Flutter (Dart) version of the app. You need the Flutter SDK (3.50 or newer)
-and, for Android builds, the Android SDK with platform 36 and JDK 17 or newer:
+and, for Android builds, the Android SDK with platform 36 and JDK 21 or newer (release builds run Android lint, which needs 21):
 
 ```sh
 flutter pub get
@@ -98,13 +116,15 @@ flutter build apk --release
 The code is laid out like the Kotlin app it replaces: `lib/core` (connection core: address
 guard, certificate pinning, ubus and AdGuard clients, sessions and secrets), `lib/feature`
 (one folder per feature, with its screens under `ui/`) and `lib/ui` (theme and shared widgets).
-The few Android-only pieces (screenshot blocking, the gateway address, Quick Settings tiles,
+The few Android-only pieces (the gateway address, Quick Settings tiles,
 the home-screen widget) live in `android/app/src/main/kotlin` and talk to Dart over the
 `com.shaazifi.app/native` channel.
 
 ## Privacy
 
-ZashFi sends sign-in credentials to the router or AdGuard Home you configure. Saved passwords
+ZashFi sends sign-in credentials to the router or AdGuard Home you configure. The speed test is
+the one exception to "only your own devices": when you press Start it downloads and uploads test
+data with Cloudflare's public speed test (speed.cloudflare.com), and sends nothing else. Saved passwords
 are encrypted on the phone. DNS exports open Android's share menu so you can choose where to
 send the file. See the [privacy policy draft](docs/play/privacy-policy.md).
 

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart' hide FormField;
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../core/platform/native_bridge.dart';
 import '../../../core/util/json.dart';
 import '../../../ui/components/sf_components.dart';
 import '../../../ui/icons/sf_icons.dart';
@@ -146,7 +145,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Widget _toolTile(BuildContext context, DiagnosticsTool t, bool enabled) {
     final c = SfTheme.of(context);
     final (icon, hue) = switch (t) {
-      DiagnosticsTool.ping => (SfIcons.bolt, SfHue.green),
+      DiagnosticsTool.ping => (SfIcons.bolt, SfHue.iris),
       DiagnosticsTool.traceroute => (SfIcons.link, SfHue.blue),
       DiagnosticsTool.lookup => (SfIcons.globe, SfHue.violet),
     };
@@ -355,8 +354,8 @@ class _WifiScanCardState extends State<WifiScanCard> {
 
 /// "Share with a QR code" on the guest network screen. The guest password is read only after the
 /// owner taps, kept only in this card's memory, and dropped when the card is hidden, the screen is
-/// left or the app goes to the background. While shown, screenshots and the recent-apps preview
-/// are blocked (FLAG_SECURE). A Dart String cannot be wiped from memory; it is simply not kept.
+/// left or the app goes to the background. Screenshots are always allowed (owner's choice).
+/// A Dart String cannot be wiped from memory; it is simply not kept.
 class GuestQrCard extends StatefulWidget {
   const GuestQrCard({super.key, required this.load});
   final Future<List<GuestCredential>> Function() load;
@@ -369,7 +368,6 @@ class _GuestQrCardState extends State<GuestQrCard> with WidgetsBindingObserver {
   int index = 0;
   bool showPassword = false, busy = false;
   String? message;
-  bool _secure = false;
 
   @override
   void initState() {
@@ -385,14 +383,7 @@ class _GuestQrCardState extends State<GuestQrCard> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _setSecure(false);
     super.dispose();
-  }
-
-  void _setSecure(bool on) {
-    if (on == _secure) return;
-    _secure = on;
-    on ? NativeBridge.holdSecure() : NativeBridge.releaseSecure();
   }
 
   void _hide() {
@@ -402,7 +393,6 @@ class _GuestQrCardState extends State<GuestQrCard> with WidgetsBindingObserver {
       showPassword = false;
       index = 0;
     });
-    _setSecure(false);
   }
 
   Future<void> _show() async {
@@ -416,7 +406,6 @@ class _GuestQrCardState extends State<GuestQrCard> with WidgetsBindingObserver {
       if (list.isEmpty) {
         setState(() => message = 'No guest network on this router yet.');
       } else {
-        _setSecure(true);
         setState(() => creds = list);
       }
     } on FeatureLoadException {
@@ -493,7 +482,6 @@ class _GuestQrCardState extends State<GuestQrCard> with WidgetsBindingObserver {
             TextButton(onPressed: () => setState(() => showPassword = !showPassword), child: Text(showPassword ? 'Hide' : 'Show')),
           ]),
       ],
-      Text('Screenshots are blocked while the code is shown.', style: SfText.sub.copyWith(color: c.muted)),
       GhostButton('Hide the code', onPressed: _hide),
     ]);
   }

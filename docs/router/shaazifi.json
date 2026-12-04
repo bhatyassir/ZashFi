@@ -1,6 +1,6 @@
 {
   "shaazifi": {
-    "description": "ShaaziFi app: read-only screens, plus named setting changes always applied with rollback (see docs/router/README.md).",
+    "description": "ShaaziFi app: read-only screens, named setting changes always applied with rollback, settings backup and restore, and installing or removing software (see docs/router/README.md).",
     "read": {
       "ubus": {
         "session": [
@@ -124,8 +124,42 @@
         ],
         "/bin/dmesg -r": [
           "exec"
+        ],
+        "/usr/libexec/package-manager-call list-installed": [
+          "exec"
+        ],
+        "/usr/libexec/package-manager-call list-available": [
+          "exec"
+        ],
+        "/usr/libexec/opkg-call list-installed": [
+          "exec"
+        ],
+        "/usr/libexec/opkg-call list-available": [
+          "exec"
+        ],
+        "/sys/class/thermal/thermal_zone*/temp": [
+          "read"
+        ],
+        "/sys/class/thermal/thermal_zone*/type": [
+          "read"
+        ],
+        "/sys/class/hwmon/hwmon*/temp*_input": [
+          "read"
+        ],
+        "/sys/class/hwmon/hwmon*/name": [
+          "read"
+        ],
+        "/etc/nftables.d/50-zashfi-limits.nft": [
+          "read"
+        ],
+        "/sbin/fw4 check": [
+          "exec"
         ]
-      }
+      },
+      "cgi-io": [
+        "backup",
+        "exec"
+      ]
     },
     "write": {
       "ubus": {
@@ -139,7 +173,9 @@
           "rollback"
         ],
         "file": [
-          "exec"
+          "exec",
+          "remove",
+          "write"
         ],
         "rc": [
           "init"
@@ -190,6 +226,9 @@
         "/etc/init.d/sqm restart": [
           "exec"
         ],
+        "/etc/init.d/dnsmasq restart": [
+          "exec"
+        ],
         "/etc/init.d/minidlna restart": [
           "exec"
         ],
@@ -198,8 +237,48 @@
         ],
         "/etc/init.d/minidlna enable": [
           "exec"
+        ],
+        "/tmp/backup.tar.gz": [
+          "write"
+        ],
+        "/bin/tar -tzf /tmp/backup.tar.gz": [
+          "exec"
+        ],
+        "/sbin/sysupgrade --restore-backup /tmp/backup.tar.gz": [
+          "exec"
+        ],
+        "/sbin/reboot": [
+          "exec"
+        ],
+        "/usr/libexec/package-manager-call update": [
+          "exec"
+        ],
+        "/usr/libexec/package-manager-call install *": [
+          "exec"
+        ],
+        "/usr/libexec/package-manager-call remove *": [
+          "exec"
+        ],
+        "/usr/libexec/package-manager-call upgrade *": [
+          "exec"
+        ],
+        "/usr/libexec/opkg-call update": [
+          "exec"
+        ],
+        "/usr/libexec/opkg-call install *": [
+          "exec"
+        ],
+        "/usr/libexec/opkg-call remove *": [
+          "exec"
+        ],
+        "/etc/nftables.d/50-zashfi-limits.nft": [
+          "write"
         ]
-      }
+      },
+      "cgi-io": [
+        "upload",
+        "exec"
+      ]
     }
   }
 }

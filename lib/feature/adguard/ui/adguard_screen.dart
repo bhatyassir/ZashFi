@@ -38,8 +38,12 @@ class AdGuardScreen extends StatefulWidget {
     this.onSaveAddress,
     this.onOpenPage,
     this.savedPassword,
+    this.extra,
   });
   final AdGuardStateHolder stateHolder;
+
+  /// An extra card under Protection, built from AdGuard's status (e.g. "Use AdGuard for every device").
+  final Widget Function(AdGuardStatus status)? extra;
   final ValueChanged<AdGuardQueryEntry> onOpenQueryLog;
   final bool showAddressForm;
   final String initialHost, initialPort, initialProtocol;
@@ -297,6 +301,7 @@ class _AdGuardScreenState extends State<AdGuardScreen> {
                   onSafeBrowsingToggle: h.requestSafeBrowsingToggle,
                   onOpenQueryLog: widget.onOpenQueryLog,
                   onOpenPage: widget.onOpenPage ?? (_) {},
+                  extra: widget.extra,
                 ),
             }),
       ),
@@ -335,7 +340,7 @@ SfIconData agIcon(String id) {
 SfHue agHue(String id) {
   if (id.contains('client')) return SfHue.violet;
   if (id.contains('service')) return SfHue.red;
-  if (id.contains('rewrite')) return SfHue.teal;
+  if (id.contains('rewrite')) return SfHue.steel;
   if (id.contains('dns') || id.contains('upstream')) return SfHue.blue;
   if (id.contains('access')) return SfHue.pink;
   if (id.contains('log') || id.contains('stat')) return SfHue.orange;
@@ -452,8 +457,10 @@ class AdGuardDashboardContent extends StatefulWidget {
     required this.onSafeBrowsingToggle,
     required this.onOpenQueryLog,
     required this.onOpenPage,
+    this.extra,
   });
   final AdGuardDashboard dashboard;
+  final Widget Function(AdGuardStatus status)? extra;
   final AdGuardRepository repository;
   final ValueChanged<bool> onProtectionToggle, onSafeBrowsingToggle;
   final VoidCallback onPauseTenMinutes;
@@ -523,8 +530,9 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
           status: status.protectionEnabled ? 'Protection on' : 'Protection off',
           tone: status.protectionEnabled ? PillTone.ok : PillTone.warn),
       SfCard(spacing: 10, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const SectionTitle('Protection'),
+        Row(children: [
+          const Expanded(child: SectionTitle('Protection')),
+          const SizedBox(width: 8),
           OutlinedButton(
               onPressed: () => widget.onProtectionToggle(!status.protectionEnabled),
               child: Text(status.protectionEnabled ? 'Pause protection' : 'Enable protection')),
@@ -533,11 +541,12 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
           Text('Paused for ${status.protectionDisabledDurationMs ~/ 60000} more minutes', style: SfText.sub.copyWith(color: c.warn)),
         if (status.protectionEnabled) PageLink('Pause 10 min', onTap: widget.onPauseTenMinutes),
       ]),
+      if (widget.extra != null) widget.extra!(status),
       Gap(spacing: 8, [
         Text(statsEnabled ? d.statsConfig.periodLabel : 'Statistics off', style: SfText.sub.copyWith(color: c.muted)),
         _pair(
           _QueryShortcut('Live queries', statsEnabled ? formatCount(stats.numDnsQueries) : null, 'Open live log', SfIcons.chart,
-              SfHue.green, () => widget.onOpenQueryLog(AdGuardQueryEntry.live)),
+              SfHue.iris, () => widget.onOpenQueryLog(AdGuardQueryEntry.live)),
           _QueryShortcut('Blocked', statsEnabled ? formatCount(stats.numBlockedFiltering) : null, 'View blocked history',
               SfIcons.ban, SfHue.red, () => widget.onOpenQueryLog(AdGuardQueryEntry.blockedHistory)),
         ),
@@ -629,7 +638,7 @@ class _AdGuardDashboardContentState extends State<AdGuardDashboardContent> {
             title: 'Safe browsing',
             subtitle: onOff(d.safeBrowsingEnabled),
             icon: SfIcons.shield,
-            hue: SfHue.green,
+            hue: SfHue.iris,
             onTap: d.safeBrowsingEnabled == null ? null : () => widget.onSafeBrowsingToggle(!d.safeBrowsingEnabled!)),
         SfListRow(title: 'Parental filter', subtitle: onOff(d.parentalEnabled), icon: SfIcons.lock, hue: SfHue.violet),
       ]),

@@ -15,7 +15,9 @@ import '../../quick/quick_action.dart';
 import '../../settings/ui/settings_screens.dart' show appName;
 import '../../web/ui/router_shell.dart';
 import '../add_router_state.dart';
+import '../router_discovery.dart';
 import '../router_display.dart';
+import 'find_router_sheet.dart';
 
 /// Candidate addresses for "Find the router on this Wi-Fi": the gateway first, then 192.168.1.1.
 Future<List<String>> gatewayCandidates() async {
@@ -158,7 +160,7 @@ class _RoutersScreenState extends State<RoutersScreen> {
               (context, profiles) => ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 12), children: [
                 PageHero(
                     icon: SfIcons.routerLive,
-                    hue: SfHue.green,
+                    hue: SfHue.iris,
                     title: 'Your routers',
                     kicker: appName,
                     summary: 'Saved on this phone. Tap one to sign in.'),
@@ -188,9 +190,17 @@ class _RoutersScreenState extends State<RoutersScreen> {
                     child: TextButton(
                         onPressed: widget.onTryDemo, child: const Text('Try the demo (sample data, no router needed)'))),
               GhostButton('Add a router by address', onPressed: () => _openAdd('', 'My Router')),
-              PrimaryButton('Find the router on this Wi-Fi', onPressed: () async {
-                final list = await gatewayCandidates();
-                if (mounted) await _openAdd(list.isEmpty ? 'https://192.168.1.1' : list.first, 'Home Gateway');
+              PrimaryButton('Find my router', onPressed: () async {
+                final gw = await NativeBridge.gatewayAddress();
+                if (!context.mounted) return;
+                final found = await showFindRouterSheet(context, RouterDiscovery(IoDiscoveryNet(), gateway: gw));
+                if (!mounted) return;
+                if (found != null) {
+                  await _openAdd(found.address, found.name == 'OpenWrt router' ? 'Home Gateway' : found.name);
+                } else {
+                  final list = await gatewayCandidates();
+                  if (mounted) await _openAdd(list.isEmpty ? 'https://192.168.1.1' : list.first, 'Home Gateway');
+                }
               }),
             ]),
           ),
@@ -333,7 +343,6 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(NativeBridge.holdSecure());
     _setup();
   }
 
@@ -376,7 +385,6 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(NativeBridge.releaseSecure());
     _user.dispose();
     _password.dispose();
     super.dispose();
@@ -601,7 +609,7 @@ class _SignInScreenState extends State<SignInScreen> with WidgetsBindingObserver
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               PageHero(
-                  icon: SfIcons.routerSaved, hue: SfHue.green, title: 'Sign in', kicker: p.name, summary: RouterDisplay.hostLabel(p.address)),
+                  icon: SfIcons.routerSaved, hue: SfHue.iris, title: 'Sign in', kicker: p.name, summary: RouterDisplay.hostLabel(p.address)),
               if (isHttp) ...[
                 const SizedBox(height: 14),
                 Row(children: [

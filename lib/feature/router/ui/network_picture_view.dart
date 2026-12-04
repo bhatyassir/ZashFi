@@ -67,7 +67,7 @@ class _NetworkPictureViewState extends State<NetworkPictureView> {
               ]),
             Wrap(spacing: 14, children: const [
               _Legend(SfHue.blue, 'Internet'),
-              _Legend(SfHue.green, 'Home devices'),
+              _Legend(SfHue.iris, 'Home devices'),
               _Legend(SfHue.slate, 'Unplugged'),
             ]),
             if (selected != null) _PortDetail(selected),
@@ -83,7 +83,7 @@ class _NetworkPictureViewState extends State<NetworkPictureView> {
       ],
       if (wireless.isNotEmpty) ...[
         const SectionTitle('Wireless interfaces'),
-        ..._pairs(wireless, SfIcons.wifi, SfHue.teal),
+        ..._pairs(wireless, SfIcons.wifi, SfHue.steel),
       ],
       if (virtual.isNotEmpty) ...[
         const Padding(padding: EdgeInsets.only(top: 6), child: Eyebrow('Bridges and virtual ports')),
@@ -117,7 +117,7 @@ class _PortTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final hue = !port.connected ? SfHue.slate : (port.kind == PortKind.internet ? SfHue.blue : SfHue.green);
+    final hue = !port.connected ? SfHue.slate : (port.kind == PortKind.internet ? SfHue.blue : SfHue.iris);
     final (fg, bg) = hue.colors(c);
     return Semantics(
       button: true,
@@ -220,8 +220,8 @@ class _SmallPortCard extends StatelessWidget {
 (SfIconData, SfHue) _linkLook(String name, String protocol) {
   final n = name.toLowerCase(), pr = protocol.toLowerCase();
   if (n.startsWith('wan')) return (SfIcons.globe, SfHue.blue);
-  if (n.startsWith('lan')) return (SfIcons.home, SfHue.green);
-  if (n.contains('guest')) return (SfIcons.wifi, SfHue.teal);
+  if (n.startsWith('lan')) return (SfIcons.home, SfHue.iris);
+  if (n.contains('guest')) return (SfIcons.wifi, SfHue.steel);
   if (n.contains('vpn') || n.contains('wg') || n.contains('tailscale') || pr.contains('wireguard') || pr.contains('vpn')) {
     return (SfIcons.lock, SfHue.pink);
   }

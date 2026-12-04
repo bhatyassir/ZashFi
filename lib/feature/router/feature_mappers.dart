@@ -4,6 +4,7 @@ import '../../core/util/json.dart';
 import '../../ui/theme/tokens.dart';
 import '../home/home_models.dart';
 import '../home/home_parsers.dart';
+import '../toolkit/temperature.dart';
 import 'bandwidth_meter.dart';
 import 'feature_changes.dart';
 import 'feature_models.dart';
@@ -54,8 +55,14 @@ class WifiIface {
     required this.ifname,
     required this.stations,
     this.section,
+    this.macfilter,
+    this.maclist = const [],
   });
   final String radio, band, ssid, mode, encryption;
+
+  /// Who may join: 'allow', 'deny' or null / 'disable' (everyone), and the listed devices.
+  final String? macfilter;
+  final List<String> maclist;
   final bool hidden, disabled, isolate;
   final List<String> networks;
   final String? ifname;
@@ -174,6 +181,8 @@ class FeatureMappers {
           ifname: _str(iface['ifname']),
           stations: asArr(iface['stations'])?.length,
           section: _str(iface['section']),
+          macfilter: _str(ic['macfilter']),
+          maclist: _strings(ic['maclist']),
         ));
       }
     }
@@ -247,6 +256,8 @@ class FeatureMappers {
         channel: radio.channel,
         security: net.encryption,
         enabled: !net.disabled,
+        macfilter: net.macfilter,
+        maclist: net.maclist,
       );
     });
     // A band with several networks (rare) keeps their forms in the folded "Changes" list.
@@ -1371,7 +1382,13 @@ class FeatureMappers {
   static int _pct(double used, double total) => total <= 0 ? 0 : (used / total * 100).round();
   static int _mb(double bytes) => (bytes / 1048576).round();
 
-  static FeatureView health(JsonMap info, int? cpuPct) {
+  static ViewPill _tempPill(TempLevel l) => switch (l) {
+        TempLevel.normal => const ViewPill('Normal', PillTone.ok),
+        TempLevel.warm => const ViewPill('Warm', PillTone.warn),
+        TempLevel.hot => const ViewPill('Hot', PillTone.bad),
+      };
+
+  static FeatureView health(JsonMap info, int? cpuPct, [RouterTemperature temp = RouterTemperature.none]) {
     final mem = asObj(info['memory']);
     final memTotal = _num(mem?['total']);
     final memAvail = _numOrNull(mem?['available']) ?? _num(mem?['free']);
@@ -1412,10 +1429,26 @@ class FeatureMappers {
       if (swap != null) ViewRow('Swap', value: '$swap%', detail: true),
     ];
     final low = memPct >= 90 || (root?.$1 ?? 0) >= 90;
+    final hottest = temp.hottest;
+    final level = temp.level;
+    final tempRows = [
+      if (hottest != null && level != null)
+        ViewRow('Temperature', value: Temperatures.text(hottest.celsius), sub: temp.advice, pill: _tempPill(level)),
+      if (temp.sensors.length > 1)
+        for (final s in temp.sensors) ViewRow(s.label, value: Temperatures.text(s.celsius), mono: true, detail: true),
+    ];
+    final hot = level == TempLevel.hot;
     return FeatureView(
       summary: 'How hard the router is working. Updates every few seconds while open.',
-      pill: low ? const ViewPill('Running low', PillTone.warn) : const ViewPill('Healthy', PillTone.ok),
-      sections: [ViewSection('Now', rows)],
+      pill: hot
+          ? const ViewPill('Too hot', PillTone.bad)
+          : low
+              ? const ViewPill('Running low', PillTone.warn)
+              : const ViewPill('Healthy', PillTone.ok),
+      sections: [
+        ViewSection('Now', rows),
+        if (tempRows.isNotEmpty) ViewSection('Temperature', tempRows),
+      ],
       note: low ? 'Memory or storage is nearly full. Restarting the router or removing unused packages frees space.' : null,
     );
   }
@@ -1669,7 +1702,8 @@ class FeatureMappers {
   }
 
   /// Health checks in plain words, from data the other screens already read.
-  static FeatureView doctor(JsonMap? dump, JsonMap? info, JsonMap? wifi, JsonMap? logReply) {
+  static FeatureView doctor(JsonMap? dump, JsonMap? info, JsonMap? wifi, JsonMap? logReply,
+      [RouterTemperature temp = RouterTemperature.none]) {
     final rows = <ViewRow>[];
     final wan = dump == null ? null : HomeParsers.parseWan(dump);
     rows.add(wan == null
@@ -1697,6 +1731,15 @@ class FeatureMappers {
             value: '${radios.where((r) => r.up).length} of ${radios.length} radios answering.',
             pill: ViewPill(ok ? 'OK' : 'Check', ok ? PillTone.ok : PillTone.warn)));
       }
+    }
+    if (temp.level case final level? when temp.hottest != null) {
+      rows.add(ViewRow('Temperature',
+          value: '${Temperatures.text(temp.hottest!.celsius)}. ${temp.advice}',
+          pill: switch (level) {
+            TempLevel.normal => const ViewPill('OK', PillTone.ok),
+            TempLevel.warm => const ViewPill('Warm', PillTone.warn),
+            TempLevel.hot => const ViewPill('Too hot', PillTone.bad),
+          }));
     }
     final logList = asArr(logReply?['log']);
     final errors = logList?.where((e) => _num(asObj(e)?['priority']).toInt() <= 3).length;

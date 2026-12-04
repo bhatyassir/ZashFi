@@ -43,6 +43,16 @@ covers everything the app uses. Install this file only if:
   dnsmasq and firewall), restart the router (`system reboot`, type RESTART), change the root
   password (`luci setPassword`, type CHANGE), time zone, firewall zone policies, traffic rules
   and static routes (these three with the router's automatic undo).
+- **Backup and restore (each confirmed in the app; restore needs RESTORE typed):** download the
+  settings archive (`cgi-io backup`, as LuCI's Backup / Flash Firmware page), upload a backup to
+  `/tmp/backup.tar.gz` (`cgi-io upload`), list it (`/bin/tar -tzf /tmp/backup.tar.gz`), restore it
+  (`/sbin/sysupgrade --restore-backup /tmp/backup.tar.gz`) and restart (`/sbin/reboot`), or
+  remove the upload (`file remove`). Same commands as `luci-mod-system-flash`.
+- **App store (each install, removal or update confirmed in the app):** LuCI's package helper
+  (`/usr/libexec/package-manager-call`, or `/usr/libexec/opkg-call` on older OpenWrt) through
+  `cgi-io exec`, with `list-installed`, `list-available`, `update`, `install`, `remove` and
+  `upgrade`. Same commands as `luci-app-package-manager`. The app only sends plain package names
+  and refuses to remove packages the router needs to start or to be reached.
 - **Never:** firmware, the LAN address, or anything else not listed here.
 
 Note: rpcd ACLs work per config, not per setting. The narrower per-setting limits are
@@ -68,6 +78,34 @@ accepts. UNVERIFIED on this router; if scp fails, try without `-O`.
 ```
 ssh root@192.168.1.1 "rm /usr/share/rpcd/acl.d/shaazifi.json && /etc/init.d/rpcd reload"
 ```
+
+## Speed limits, Wi-Fi access, AdGuard for every device, temperature
+
+`shaazifi.json` also covers these:
+
+- **Speed limits** need no add-on. The app keeps its own firewall file,
+  `/etc/nftables.d/50-zashfi-limits.nft`, which fw4 loads inside `table inet fw4` on every
+  start and reload, so limits survive reboots. Each limited device gets a download and an
+  upload limit, matched by its hardware address and by the IPv4 and IPv6 addresses it uses.
+  The app writes the file with rpcd `file write` (only that path, and only a file the app
+  itself would generate), runs `/sbin/fw4 check` (the old file goes back if it fails), then
+  `/etc/init.d/firewall reload`. Limits only touch forwarded traffic, so they never cut the
+  phone off from the router. Flow offloading lets traffic skip them; the app warns and can
+  turn it off. Needs OpenWrt 22.03 or newer (fw4).
+
+  **One-tap setup:** when the router's permission list lacks these entries, the Speed limit
+  card offers "Set up speed limits". It asks for the router password once, connects over SSH
+  (dropbear, password login) and runs exactly three commands: write this file to
+  `/usr/share/rpcd/acl.d/shaazifi.json.new`, keep it only if `jsonfilter` can read it, then
+  `/etc/init.d/rpcd reload`. The password is not stored. Reconnect afterwards so the new
+  permissions apply to the app's session.
+- **Who can join** changes `macfilter` and `maclist` on a `wireless` wifi-iface. An allow list
+  always keeps the phone that makes the change, and a block list can't name it.
+- **AdGuard for every device** sets `server` and `noresolv` on the `dhcp` dnsmasq section,
+  runs `/etc/init.d/dnsmasq restart`, then checks `/usr/bin/nslookup openwrt.org 127.0.0.1`.
+  If lookups fail the change is not kept and the router rolls it back.
+- **Temperature** reads `/sys/class/thermal/thermal_zone*/{temp,type}` and
+  `/sys/class/hwmon/hwmon*/{temp*_input,name}`. Home warns from 75 °C.
 
 ## CPU temperature
 

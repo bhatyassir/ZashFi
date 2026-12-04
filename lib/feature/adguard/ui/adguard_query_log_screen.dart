@@ -446,8 +446,16 @@ class _AdGuardQueryLogScreenState extends State<AdGuardQueryLogScreen> with Widg
       color: c.bg,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ...header.expand((w) => [w, const SizedBox(height: 6)]),
+        child: LayoutBuilder(builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // On a short screen with large text the filters scroll, so the list keeps some room.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
+            child: SingleChildScrollView(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...header.expand((w) => [w, const SizedBox(height: 6)])]),
+            ),
+          ),
           Expanded(
             child: rows.isEmpty
                 ? (empty == null ? const SizedBox() : Center(child: Note(empty)))
@@ -472,7 +480,7 @@ class _AdGuardQueryLogScreenState extends State<AdGuardQueryLogScreen> with Widg
                     },
                   ),
           ),
-        ]),
+        ])),
       ),
     );
   }
@@ -552,7 +560,7 @@ class _DevicePickerState extends State<_DevicePicker> {
                 child: SfListRow(
                   title: 'All devices',
                   icon: SfIcons.globe,
-                  hue: SfHue.green,
+                  hue: SfHue.iris,
                   onTap: () => widget.onChoose(null),
                   trailing: selected == null ? const Pill('Selected') : null,
                 ),
@@ -615,7 +623,7 @@ class _QueryLogItemCard extends StatelessWidget {
       Row(children: [
         HueTile(
             icon: item.isBlocked ? SfIcons.ban : SfIcons.check,
-            hue: item.isBlocked ? SfHue.red : SfHue.green,
+            hue: item.isBlocked ? SfHue.red : SfHue.iris,
             size: 36,
             round: true),
         const SizedBox(width: 10),

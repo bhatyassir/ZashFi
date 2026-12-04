@@ -195,12 +195,18 @@ class WifiNetworkDetail {
       required this.view,
       this.channel = '',
       this.security = '',
-      this.enabled});
+      this.enabled,
+      this.macfilter,
+      this.maclist = const []});
   final WifiNetworkKey key;
   final String name, band;
   final FeatureView view;
   final String channel, security;
   final bool? enabled;
+
+  /// Who may join (wireless `macfilter` and `maclist`).
+  final String? macfilter;
+  final List<String> maclist;
 }
 
 class RouterService {

@@ -132,7 +132,7 @@ class SfListRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(children: [
+          child: LayoutBuilder(builder: (context, box) => Row(children: [
             if (leading != null) ...[leading!, const SizedBox(width: 12)],
             if (icon != null) ...[
               hue != null ? HueTile(icon: icon!, hue: hue!) : IconTile(icon: icon!, live: iconLive),
@@ -151,8 +151,15 @@ class SfListRow extends StatelessWidget {
                       style: (subtitleMono ? SfText.mono : SfText.sub).copyWith(color: c.muted)),
               ]),
             ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-          ]),
+            if (trailing != null) ...[
+              const SizedBox(width: 12),
+              // On a narrow screen with large text the trailing part shrinks instead of overflowing.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: trailing!),
+              ),
+            ],
+          ])),
         ),
       ),
     );
@@ -512,7 +519,7 @@ class SectionBar extends StatelessWidget {
       child: Row(children: [
         Container(width: 4, height: 16, decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 8),
-        Eyebrow(text),
+        Flexible(child: Eyebrow(text)),
       ]),
     );
   }
@@ -569,7 +576,8 @@ class PageLink extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (back) ...[SfIcon(SfIcons.chevronLeft, size: 15, color: c.muted), const SizedBox(width: 5)],
-            Text(label, style: SfText.sub.copyWith(fontWeight: FontWeight.w600, color: back ? c.muted : c.accent)),
+            Flexible(
+                child: Text(label, style: SfText.sub.copyWith(fontWeight: FontWeight.w600, color: back ? c.muted : c.accent))),
             if (!back) ...[const SizedBox(width: 5), SfIcon(SfIcons.chevronRight, size: 15, color: c.accent)],
           ]),
         ),
@@ -688,7 +696,7 @@ class WifiNetworkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final hue = band == '5 GHz' ? SfHue.blue : SfHue.green;
+    final hue = band == '5 GHz' ? SfHue.blue : SfHue.iris;
     final info = [band, if (channel.trim().isNotEmpty) 'Ch $channel'].where((s) => s.trim().isNotEmpty).join(' · ');
     return Material(
       color: c.sunk,

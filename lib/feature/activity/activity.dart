@@ -45,6 +45,7 @@ class ActivityLog {
           ChangeKept() => 'Saved',
           ChangeLostConnection() => 'Undone by the router (lost contact)',
           ChangeInternetNotBack() => 'Undone by the router (internet did not come back)',
+          ChangeDnsNotWorking() => 'Undone by the router (name lookups stopped working)',
           ChangeFailed(:final message) => 'Failed: $message',
         },
         lines: plan.lines.map((l) {

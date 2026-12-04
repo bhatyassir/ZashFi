@@ -46,6 +46,21 @@ class MoreDiagnostics extends MorePage {
   const MoreDiagnostics();
 }
 
+/// Internet speed test, measured live on this phone.
+class MoreSpeedTest extends MorePage {
+  const MoreSpeedTest();
+}
+
+/// Router settings backup and restore.
+class MoreBackup extends MorePage {
+  const MoreBackup();
+}
+
+/// The router's software, as an app store.
+class MoreAppStore extends MorePage {
+  const MoreAppStore();
+}
+
 class MoreAbout extends MorePage {
   const MoreAbout();
 }

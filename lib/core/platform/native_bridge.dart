@@ -1,25 +1,10 @@
 import 'package:flutter/services.dart';
 
-/// The few Android features Flutter has no plugin for: FLAG_SECURE, the gateway address of the
-/// current Wi-Fi, and the quick action a tile or the widget opened the app with. MainActivity
-/// answers on [channel]; every call fails soft so the app still runs without it (tests, desktop).
+/// The few Android features Flutter has no plugin for: the gateway address of the current Wi-Fi,
+/// and the quick action a tile or the widget opened the app with. MainActivity answers on [channel]; every call fails soft so the app still runs without it (tests, desktop).
 class NativeBridge {
   NativeBridge._();
   static const channel = MethodChannel('com.shaazifi.app/native');
-
-  static int _secureHolds = 0;
-
-  /// Blocks screenshots and the recent-apps preview while at least one hold is active.
-  static Future<void> holdSecure() async {
-    _secureHolds++;
-    if (_secureHolds == 1) await _call('setSecure', true);
-  }
-
-  static Future<void> releaseSecure() async {
-    if (_secureHolds == 0) return;
-    _secureHolds--;
-    if (_secureHolds == 0) await _call('setSecure', false);
-  }
 
   /// The DHCP gateway of the current network, or null when unknown.
   static Future<String?> gatewayAddress() async {

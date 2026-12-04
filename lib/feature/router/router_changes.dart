@@ -7,7 +7,9 @@ import '../../core/ubus/ubus_client.dart';
 import '../../core/util/json.dart';
 import '../home/home_parsers.dart';
 import '../home/home_repository.dart';
+import '../toolkit/speed_limits.dart';
 import 'phase4.dart';
+import 'router_reader.dart' show sameList;
 import 'wifi_radio.dart';
 
 /*
@@ -19,6 +21,14 @@ import 'wifi_radio.dart';
  * cannot be reached, the app does not confirm and the router restores the old settings
  * by itself when the 120 s timer ends.
  */
+
+/// A whole file the app owns, replaced in one go (today only the speed limits file).
+/// [previous] is what was there before (null: no file), put back if the router rejects the new one.
+class FileWrite {
+  const FileWrite(this.path, this.content, {this.previous});
+  final String path, content;
+  final String? previous;
+}
 
 /// One staged UCI operation. Values are strings or lists of strings, as UCI stores them.
 sealed class UciOp {
@@ -87,7 +97,9 @@ class ChangePlan {
     this.extraServices = const [],
     this.longWait = false,
     this.checkInternet = false,
+    this.checkDns = false,
     this.ubusCall,
+    this.fileWrite,
   });
   final String title;
   final List<ChangeLine> lines;
@@ -106,8 +118,15 @@ class ChangePlan {
   /// After the change, the internet (WAN) must come back up with an address before the app keeps it.
   final bool checkInternet;
 
+  /// After the change, the router must still look up a name through its own DNS before the app keeps it.
+  final bool checkDns;
+
   /// A one-shot router action (service, password, reboot): runs once, no apply, no undo.
   final UbusCall? ubusCall;
+
+  /// Replaces one app-owned firewall file, checks it with `fw4 check`, then reloads the firewall.
+  /// No uci apply: the firewall keeps its old rules if the file is refused.
+  final FileWrite? fileWrite;
 
   /// All service commands to run after the apply, in order.
   List<ServiceCommand> get services => [
@@ -151,6 +170,11 @@ class ChangeInternetNotBack extends ChangeOutcome {
   const ChangeInternetNotBack();
 }
 
+/// The router answered but could no longer look up names; the router undoes the change.
+class ChangeDnsNotWorking extends ChangeOutcome {
+  const ChangeDnsNotWorking();
+}
+
 class ChangeFailed extends ChangeOutcome {
   const ChangeFailed(this.message);
   final String message;
@@ -189,7 +213,11 @@ class RouterWriter {
 
   static final Map<String, ConfigRule> rules = {
     'dhcp': const ConfigRule(
-        addTypes: {'host'}, setOptions: {'mac', 'ip', 'name', 'start', 'limit', 'leasetime'}, deleteSections: true),
+        addTypes: {'host'},
+        setOptions: {'mac', 'ip', 'name', 'start', 'limit', 'leasetime', 'server', 'noresolv'},
+        addOptions: {'mac', 'ip', 'name'},
+        deleteSections: true,
+        deleteOptions: {'server', 'noresolv'}),
     'firewall': ConfigRule(
       addTypes: const {'rule', 'redirect'},
       setOptions: {..._firewallOptions, 'network', 'input', 'output', 'forward', 'masq', 'mtu_fix'},
@@ -199,9 +227,9 @@ class RouterWriter {
     ),
     'wireless': const ConfigRule(
       addTypes: {'wifi-iface'},
-      setOptions: {'disabled', 'ssid', 'key', 'channel', 'htmode', 'country', 'txpower'},
+      setOptions: {'disabled', 'ssid', 'key', 'channel', 'htmode', 'country', 'txpower', 'macfilter', 'maclist'},
       addOptions: {'device', 'mode', 'network', 'ssid', 'encryption', 'key'},
-      deleteOptions: {'txpower'},
+      deleteOptions: {'txpower', 'maclist'},
     ),
     'system': const ConfigRule(setOptions: {'hostname', 'zonename', 'timezone'}),
     'minidlna': const ConfigRule(setOptions: {'enabled'}),
@@ -212,6 +240,9 @@ class RouterWriter {
     'ddns': const ConfigRule(setOptions: {'enabled'}),
     'sqm': const ConfigRule(setOptions: {'enabled', 'download', 'upload'}),
   };
+
+  /// The DNS check run after a [ChangePlan.checkDns] change: one lookup through the router's own DNS.
+  static const dnsCheck = ('/usr/bin/nslookup', ['openwrt.org', '127.0.0.1']);
 
   static Set<String> get writableConfigs => rules.keys.toSet();
 
@@ -226,6 +257,7 @@ class RouterWriter {
     '/etc/init.d/minidlna restart',
     '/etc/init.d/minidlna stop',
     '/etc/init.d/minidlna enable',
+    '/etc/init.d/dnsmasq restart',
   };
 
   static bool isAllowedService(String command, List<String> params) =>
@@ -254,6 +286,12 @@ class RouterWriter {
         final section = str('section');
         if (section == null) return false;
         if (str('config') == 'network') return _networkSetAllowed(section, valueKeys);
+        // Flow offloading may only be turned off (it lets traffic skip speed limits).
+        if (str('config') == 'firewall' && valueKeys.any((k) => k.startsWith('flow_offloading'))) {
+          final values = asObj(args['values'])!;
+          return valueKeys.every((k) => k == 'flow_offloading' || k == 'flow_offloading_hw') &&
+              values.values.every((v) => v == '0');
+        }
         return rule != null && rule.setOptions.containsAll(valueKeys);
       case 'uci add':
         final values = asObj(args['values']);
@@ -308,6 +346,13 @@ class RouterWriter {
             name != null &&
             action != null &&
             Phase4.isAllowedServiceAction(name, action);
+      case 'file write':
+        // Only the speed limits file, and only as the app itself writes it.
+        final data = str('data');
+        return _sameKeys(args, {'path', 'data'}) &&
+            str('path') == SpeedLimits.path &&
+            data != null &&
+            SpeedLimits.isOwnFile(data);
       case 'luci setPassword':
         return _sameKeys(args, {'username', 'password'}) &&
             str('username') == 'root' &&
@@ -319,6 +364,8 @@ class RouterWriter {
         final params = rawParams.cast<String>();
         if (!_sameKeys(args, {'command', 'params'})) return false;
         if (isAllowedService(command, params)) return true;
+        if (command == dnsCheck.$1 && sameList(params, dnsCheck.$2)) return true;
+        if (command == SpeedLimits.check.$1 && sameList(params, SpeedLimits.check.$2)) return true;
         if (command == '/usr/bin/etherwake' || command == '/usr/bin/ether-wake') {
           return params.length == 3 && params[0] == '-i' && params[1] == 'br-lan' && _mac.hasMatch(params[2]);
         }
@@ -396,6 +443,9 @@ class SafeChangeRunner {
       }
     }
 
+    final file = plan.fileWrite;
+    if (file != null) return _runFile(file);
+
     final staged = <String>{};
     try {
       for (final op in plan.ops) {
@@ -437,12 +487,61 @@ class SafeChangeRunner {
       }
       if (reachable) {
         if (plan.checkInternet && !await _internetCameBack()) return const ChangeInternetNotBack();
+        if (plan.checkDns && !await _dnsWorks()) return const ChangeDnsNotWorking();
         try {
           await _writer.send('uci', 'confirm', {});
           return const ChangeKept();
         } on IOException {
           return const ChangeLostConnection();
         }
+      }
+    }
+    return const ChangeLostConnection();
+  }
+
+  /// Replace the file, let `fw4 check` judge it (old file back if not), reload the firewall,
+  /// and make sure the router still answers.
+  Future<ChangeOutcome> _runFile(FileWrite file) async {
+    final previous = file.previous ?? SpeedLimits.render(const []);
+    try {
+      await _writer.send('file', 'write', {'path': file.path, 'data': file.content});
+    } on UbusAccessDenied {
+      return const ChangeFailed("The router's permission list doesn't let the app save this yet. "
+          'Install the updated ZashFi permission file on the router once.');
+    } on IOException catch (e) {
+      return ChangeFailed(_describe(e));
+    }
+    Future<void> putBack() async {
+      try {
+        await _writer.send('file', 'write', {'path': file.path, 'data': previous});
+      } on IOException {
+        // ignore
+      }
+    }
+
+    try {
+      final (cmd, params) = SpeedLimits.check;
+      final reply = await _writer.send('file', 'exec', {'command': cmd, 'params': params});
+      if ((asIntOrNull(reply['code']) ?? 1) != 0) {
+        await putBack();
+        return const ChangeFailed("The router's firewall didn't accept the new rules, so nothing changed.");
+      }
+    } on IOException catch (e) {
+      await putBack();
+      return ChangeFailed(_describe(e));
+    }
+    try {
+      await _writer.send('file', 'exec', {'command': '/etc/init.d/firewall', 'params': ['reload']});
+    } on IOException {
+      // The reload may drop the answer; the probe below tells.
+    }
+    for (var attempt = 0; attempt < probeAttempts; attempt++) {
+      if (attempt > 0) await _delay(probeDelay);
+      try {
+        await _writer.send('system', 'board', {});
+        return const ChangeKept();
+      } on IOException {
+        // keep trying
       }
     }
     return const ChangeLostConnection();
@@ -455,6 +554,22 @@ class SafeChangeRunner {
       try {
         final wan = HomeParsers.parseWan(await _writer.send('network.interface', 'dump', {}));
         if (wan.up && wan.ipv4 != null) return true;
+      } on IOException {
+        // keep trying
+      }
+    }
+    return false;
+  }
+
+  /// True once the router resolves a name through its own DNS (dnsmasq may take a moment to restart).
+  Future<bool> _dnsWorks() async {
+    for (var attempt = 0; attempt < 6; attempt++) {
+      if (attempt > 0) await _delay(probeDelay);
+      try {
+        final (cmd, params) = RouterWriter.dnsCheck;
+        final reply = await _writer.send('file', 'exec', {'command': cmd, 'params': params});
+        final out = contentOf(reply['stdout']) ?? '';
+        if ((asIntOrNull(reply['code']) ?? 1) == 0 && out.contains('Name:')) return true;
       } on IOException {
         // keep trying
       }

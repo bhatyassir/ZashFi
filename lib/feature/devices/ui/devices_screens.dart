@@ -16,6 +16,7 @@ import '../../router/ui/traffic_widgets.dart';
 import '../device_changes.dart';
 import '../device_kind.dart';
 import '../devices.dart';
+import '../makers.dart';
 import '../family_profiles.dart';
 
 /// Pill text and tone for a device (Online / Paused / Offline).
@@ -38,6 +39,23 @@ extension ConnectionWifi on Connection {
   bool get isWifi => this == Connection.wifi || this == Connection.wifi24 || this == Connection.wifi5 || this == Connection.wifi6;
 }
 
+/// Devices matching the search text and the kind chip ('All devices', 'Online', 'Wi-Fi', 'Wired' or a network key).
+List<Device> filterDevices(List<Device> base, String filter, String kind) {
+  final q = filter.trim().toLowerCase();
+  return base.where((device) {
+    final kindOk = switch (kind) {
+      'Online' => device.online,
+      'Wi-Fi' => device.connection.isWifi,
+      'Wired' => device.connection == Connection.wired,
+      'All devices' => true,
+      _ => device.network?.key == kind || base.every((it) => it.network?.key != kind),
+    };
+    return kindOk &&
+        [device.name, device.ip, device.mac, device.connection.label, device.network?.label ?? '']
+            .any((it) => it.toLowerCase().contains(q));
+  }).toList();
+}
+
 /// The device list. The router shell owns selection and search state.
 class DevicesScreen extends StatelessWidget {
   const DevicesScreen({
@@ -55,9 +73,13 @@ class DevicesScreen extends StatelessWidget {
     required this.onToggleNetwork,
     required this.liveTraffic,
     this.scrollController,
+    this.onTreeView,
   });
   final LoadHolder<DeviceList> holder;
   final VoidCallback onSignInAgain;
+
+  /// Switches back to the live tree, when the shell offers it.
+  final VoidCallback? onTreeView;
   final ValueChanged<Device> onOpenDevice;
   final String filter, kind;
   final ValueChanged<String> onFilterChange, onKindChange, onToggleNetwork;
@@ -77,19 +99,7 @@ class DevicesScreen extends StatelessWidget {
   Widget _content(BuildContext context, DeviceList list) {
     final c = SfTheme.of(context);
     final base = list.devices;
-    final q = filter.trim().toLowerCase();
-    final matching = base.where((device) {
-      final kindOk = switch (kind) {
-        'Online' => device.online,
-        'Wi-Fi' => device.connection.isWifi,
-        'Wired' => device.connection == Connection.wired,
-        'All devices' => true,
-        _ => device.network?.key == kind || base.every((it) => it.network?.key != kind),
-      };
-      return kindOk &&
-          [device.name, device.ip, device.mac, device.connection.label, device.network?.label ?? '']
-              .any((it) => it.toLowerCase().contains(q));
-    }).toList();
+    final matching = filterDevices(base, filter, kind);
     final shown = switch (sort) {
       DeviceSort.traffic => stableSorted(matching, (a, b) {
           final r = (matchDeviceRate(b, base, liveTraffic) ?? -1.0).compareTo(matchDeviceRate(a, base, liveTraffic) ?? -1.0);
@@ -109,7 +119,9 @@ class DevicesScreen extends StatelessWidget {
     final picture = liveTraffic?.bandwidth;
     final combined = liveTraffic?.combinedTraffic;
     return PageScroll(controller: scrollController, spacing: 10, children: [
-      const PageHeading('Devices', subtitle: 'Connected devices, networks and live traffic.'),
+      PageHeading('Devices',
+          subtitle: 'Connected devices, networks and live traffic.',
+          actions: [if (onTreeView != null) TextButton(onPressed: onTreeView, child: const Text('Tree view'))]),
       Wrap(spacing: 7, runSpacing: 5, children: [
         Pill('${list.online} online'),
         if (picture != null) ...[
@@ -122,7 +134,7 @@ class DevicesScreen extends StatelessWidget {
       ]),
       if (list.devices.isNotEmpty) ...[
         Row(children: [
-          Expanded(child: _FilterField(value: filter, onChanged: onFilterChange)),
+          Expanded(child: DeviceFilterField(value: filter, onChanged: onFilterChange)),
           const SizedBox(width: 6),
           PopupMenuButton<DeviceSort>(
             onSelected: onSortChange,
@@ -182,18 +194,18 @@ class DevicesScreen extends StatelessWidget {
   }
 }
 
-class _FilterField extends StatefulWidget {
-  const _FilterField({required this.value, required this.onChanged});
+class DeviceFilterField extends StatefulWidget {
+  const DeviceFilterField({super.key, required this.value, required this.onChanged});
   final String value;
   final ValueChanged<String> onChanged;
   @override
-  State<_FilterField> createState() => _FilterFieldState();
+  State<DeviceFilterField> createState() => _DeviceFilterFieldState();
 }
 
-class _FilterFieldState extends State<_FilterField> {
+class _DeviceFilterFieldState extends State<DeviceFilterField> {
   late final _c = TextEditingController(text: widget.value);
   @override
-  void didUpdateWidget(_FilterField old) {
+  void didUpdateWidget(DeviceFilterField old) {
     super.didUpdateWidget(old);
     if (widget.value != _c.text) _c.text = widget.value;
   }
@@ -420,7 +432,7 @@ class _DeviceDetailsAndActionsState extends State<DeviceDetailsAndActions> {
           SfListRow(
               title: 'Rename device',
               icon: SfIcons.pencil,
-              hue: SfHue.green,
+              hue: SfHue.iris,
               onTap: () {
                 setState(() => _error = null);
                 showEditDialog(context,
@@ -468,8 +480,20 @@ class DeviceDetailScreen extends StatelessWidget {
     required this.routerPageAction,
     required this.networkName,
     required this.onNetwork,
+    this.extra = const [],
+    this.scrollController,
+    this.embedded = false,
   });
   final Device device;
+
+  /// Set when the page lives in the Devices tree's pull-up desk, which owns the scrolling.
+  final ScrollController? scrollController;
+
+  /// A short header (name, live speed, pause) that fits the desk's lowered strip.
+  final bool embedded;
+
+  /// More cards under the details, such as the speed limit.
+  final List<Widget> extra;
   final DeviceList devices;
   final LoadHolder<FeatureView> traffic, usage;
   final ChangeController changes;
@@ -483,7 +507,45 @@ class DeviceDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (status, tone) = devicePill(device);
-    return PageScroll(children: [
+    final c = SfTheme.of(context);
+    return PageScroll(controller: scrollController, children: [
+      if (embedded) ...[
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(deviceLabel(device.name, device.ip, device.mac, Makers.cached),
+                  style: SfText.big.copyWith(color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                  [
+                    if (device.hasName) DeviceKind.guess(device.name, null).label,
+                    status,
+                    device.ip,
+                    if (!device.hasName) device.mac,
+                  ].where((s) => s.trim().isNotEmpty).join(' · '),
+                  style: SfText.sub.copyWith(color: c.muted),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              if (!device.hasName && !demo)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                    onPressed: () => showEditDialog(context,
+                        title: 'Give it a name',
+                        label: 'Name',
+                        initial: '',
+                        onSave: (v) => changes.requestResult(DeviceChanges.rename(device, v))),
+                    child: const Text('Give it a name'),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Watch<LoadState<FeatureView>>(
+              traffic.state, (context, st) => DeviceRateText(device: device, devices: devices.devices, view: loadedValue(st))),
+        ]),
+        SizedBox(width: double.infinity, child: InternetAction(device: device, rules: devices.accessRules, changes: changes, wide: true)),
+      ] else
       PageHeading(device.name,
           subtitle: [DeviceKind.guess(device.name, null).label, device.ip].where((s) => s.trim().isNotEmpty).join(' · '),
           status: status,
@@ -499,14 +561,18 @@ class DeviceDetailScreen extends StatelessWidget {
         onNetwork: onNetwork,
         onParental: onParental,
       ),
+      ...extra,
     ]);
   }
 }
 
 /// Pause or resume one device's internet.
 class InternetAction extends StatefulWidget {
-  const InternetAction({super.key, required this.device, required this.rules, required this.changes});
+  const InternetAction({super.key, required this.device, required this.rules, required this.changes, this.wide = false});
   final Device device;
+
+  /// Fills the width, as the big button on the desk.
+  final bool wide;
   final List<AccessRule>? rules;
   final ChangeController changes;
   @override
@@ -529,9 +595,11 @@ class _InternetActionState extends State<InternetAction> {
     final manual = rules.any((it) => it.mac == d.mac && it.enabled && !it.scheduled && it.family == null);
     final family = rules.any((it) => it.mac == d.mac && it.enabled && !it.scheduled && it.family != null);
     if (family && !manual) return const Note('Paused by a family profile.');
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: widget.wide ? CrossAxisAlignment.stretch : CrossAxisAlignment.start, children: [
       FilledButton(
-        style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
+        style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(widget.wide ? 14 : 9)),
+            padding: widget.wide ? const EdgeInsets.symmetric(vertical: 14) : null),
         onPressed: () => setState(() => _error = widget.changes.requestResult(changeInternet(d, rules))),
         child: Text(manual ? 'Resume internet' : 'Pause internet'),
       ),
@@ -853,7 +921,7 @@ class _FamilyProfilesViewState extends State<FamilyProfilesView> {
         const PageHeading('Parental controls', subtitle: 'Manage family profiles, schedules and internet access.'),
         SfCard(spacing: 9, children: [
           Row(children: [
-            HueTile(icon: SfIcons.users, hue: groupPause ? SfHue.orange : SfHue.green),
+            HueTile(icon: SfIcons.users, hue: groupPause ? SfHue.orange : SfHue.iris),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -970,7 +1038,7 @@ class _FamilyProfilesViewState extends State<FamilyProfilesView> {
     );
     return [
       PageHeading(profile.label,
-          subtitle: 'Family profile · ${profile.macs.length} devices',
+          subtitle: 'Family profile · ${devicesText(profile.macs.length)}',
           status: pausedByFamily ? 'Family pause' : (profile.paused ? 'Paused' : null),
           tone: PillTone.warn),
       if (canChange && profile.members.isNotEmpty)

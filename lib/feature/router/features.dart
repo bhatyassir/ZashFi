@@ -6,6 +6,7 @@ import '../../ui/theme/tokens.dart';
 import '../devices/devices.dart';
 import '../home/home_models.dart';
 import '../home/home_parsers.dart';
+import '../toolkit/temperature.dart';
 import 'bandwidth_meter.dart';
 import 'feature_mappers.dart';
 import 'feature_models.dart';
@@ -412,7 +413,8 @@ class Features {
               DeviceRate(name: 'Office laptop', mac: null, address: '192.168.1.31', downBytesPerSec: 310000, upBytesPerSec: 115000, connections: 27,
                   top: [Remote('198.51.100.20', '443', 'tcp', 250000, 100000)]),
               DeviceRate(name: 'Pixel 8', mac: null, address: '192.168.1.42', downBytesPerSec: 27500, upBytesPerSec: 6000, connections: 9, top: []),
-              DeviceRate(name: 'Printer', mac: null, address: '192.168.1.60', downBytesPerSec: 0, upBytesPerSec: 0, connections: 1, top: []),
+              DeviceRate(name: 'Printer', mac: null, address: '192.0.2.60', downBytesPerSec: 0, upBytesPerSec: 0, connections: 1, top: []),
+              DeviceRate(name: '192.168.1.163', mac: null, address: '192.168.1.163', downBytesPerSec: 0, upBytesPerSec: 0, connections: 2, top: []),
             ], 2612500, 162000),
             const {}), load: (r, ctx) async {
       await r.gate();
@@ -481,7 +483,7 @@ class Features {
       await Future<void>.delayed(const Duration(seconds: 1));
       final b = await r.readFile('/proc/stat');
       final second = b == null ? null : HomeParsers.parseCpuSample(b);
-      return FeatureMappers.health(info, HomeParsers.cpuUsedPct(first, second));
+      return FeatureMappers.health(info, HomeParsers.cpuUsedPct(first, second), await Temperatures.read(r));
     }),
 
     FeatureSpec('services', system, 'Services', 'Programs on the router', null,
@@ -523,7 +525,7 @@ class Features {
         ]), load: (r, _) async {
       await r.gate();
       return FeatureMappers.doctor(await r.optional('network.interface', 'dump'), await r.optional('system', 'info'),
-          await r.optional('luci-rpc', 'getWirelessDevices'), await r.readLog());
+          await r.optional('luci-rpc', 'getWirelessDevices'), await r.readLog(), await Temperatures.read(r));
     }),
 
     FeatureSpec('usb', system, 'USB storage', 'Drives and sharing', 'usb',
@@ -535,7 +537,7 @@ class Features {
           await r.uci('ksmbd', required: false), await r.uci('samba4', required: false));
     }),
 
-    FeatureSpec('software', system, 'Software', 'Installed packages', 'software',
+    FeatureSpec('software', system, 'Software', 'Installed packages and add-ons', 'software',
         demo: _demo('Programs installed on the router.', const ViewPill('312 packages', PillTone.off), [
           ViewSection('Useful extras', [_row('vnstat', '', const ViewPill('Installed', PillTone.ok))])
         ]), load: (r, _) async {

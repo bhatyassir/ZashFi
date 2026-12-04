@@ -197,10 +197,10 @@ extension DeviceKindLook on DeviceKind {
         DeviceKind.tv => SfHue.pink,
         DeviceKind.console => SfHue.orange,
         DeviceKind.printer => SfHue.slate,
-        DeviceKind.speaker => SfHue.teal,
+        DeviceKind.speaker => SfHue.steel,
         DeviceKind.camera => SfHue.red,
-        DeviceKind.smartHome => SfHue.green,
-        DeviceKind.network => SfHue.teal,
+        DeviceKind.smartHome => SfHue.iris,
+        DeviceKind.network => SfHue.steel,
         DeviceKind.other => SfHue.slate,
       };
 }
@@ -681,6 +681,11 @@ class _ChangeHostState extends State<ChangeHost> {
               'The router answered, but the internet connection did not come back up, so the app did not keep the change. The router will put the old settings back by itself within 2 minutes.',
               const ViewPill('Undoing', PillTone.warn)
             ),
+          ChangeDnsNotWorking() => (
+              'Name lookups stopped working',
+              'The router answered, but it could no longer look up websites, so the app did not keep the change. The router will put the old settings back by itself within 2 minutes.',
+              const ViewPill('Undoing', PillTone.warn)
+            ),
           ChangeLostConnection() => (
               'Lost the router',
               'The app could not reach the router after the change, so it did not keep it. The router will put the old setting back by itself within 2 minutes.',
@@ -745,3 +750,6 @@ Future<void> copyText(BuildContext context, String text, [String done = 'Copied'
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(done)));
 }
+
+/// "1 device", "3 devices".
+String devicesText(int n) => n == 1 ? '1 device' : '$n devices';

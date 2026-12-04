@@ -14,6 +14,8 @@ import '../features.dart';
 import '../phase3.dart';
 import '../phase4.dart';
 import '../router_changes.dart';
+import '../../toolkit/ui/wifi_access_card.dart';
+import '../../toolkit/wifi_access.dart';
 import 'network_picture_view.dart';
 import 'traffic_widgets.dart';
 
@@ -230,7 +232,7 @@ class FeatureRow extends StatelessWidget {
       child: Row(children: [
         if (state != null) ...[
           switch (state) {
-            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.green, size: 34, round: true),
+            PillTone.ok => HueTile(icon: SfIcons.check, hue: SfHue.iris, size: 34, round: true),
             PillTone.warn => HueTile(icon: SfIcons.bolt, hue: SfHue.orange, size: 34, round: true),
             PillTone.bad => HueTile(icon: SfIcons.ban, hue: SfHue.red, size: 34, round: true),
             PillTone.off => HueTile(icon: SfIcons.more, hue: SfHue.slate, size: 34, round: true),
@@ -307,9 +309,8 @@ List<Widget> systemHealth(BuildContext context, FeatureView view, String routerM
         Expanded(child: MetricTile('Uptime', uptime)),
         const SizedBox(width: 8),
         const Expanded(child: MetricTile('System', 'OpenWrt')),
-        const SizedBox(width: 8),
-        Expanded(flex: 3, child: routerAddress.isBlank ? const SizedBox.shrink() : MetricTile('Address', routerAddress)),
       ]),
+      if (!routerAddress.isBlank) MetricTile('Address', routerAddress),
     ]),
     if (details.isNotEmpty) ...[
       const SectionTitle('System details'),
@@ -438,32 +439,60 @@ List<Widget> bandwidthPage(BuildContext context, FeatureView view, List<Device> 
 
 /// One entry of the "All features" list that is not a [FeatureSpec].
 class ExtraEntry {
-  const ExtraEntry(this.group, this.title, this.subtitle, this.onTap);
+  const ExtraEntry(this.group, this.title, this.subtitle, this.onTap, {this.icon, this.spotlight = false});
   final String group, title, subtitle;
   final VoidCallback onTap;
+  final SfIconData? icon;
+
+  /// Shown as the large card at the top of More.
+  final bool spotlight;
 }
 
 (SfIconData, SfHue) groupLook(String group) => switch (group) {
       Features.internet => (SfIcons.globe, SfHue.blue),
-      Features.wifi => (SfIcons.wifi, SfHue.teal),
+      Features.wifi => (SfIcons.wifi, SfHue.steel),
       Features.protection => (SfIcons.shield, SfHue.violet),
       Features.vpn => (SfIcons.lock, SfHue.pink),
       Features.speed => (SfIcons.chart, SfHue.orange),
       Features.system => (SfIcons.chip, SfHue.slate),
-      'Router pages' => (SfIcons.router, SfHue.green),
+      'Router pages' => (SfIcons.router, SfHue.iris),
       'Tools' => (SfIcons.tools, SfHue.orange),
       _ => (SfIcons.settings, SfHue.slate),
     };
 
 SfIconData? featureIcon(String id) => switch (id) {
-      'interfaces' || 'lan' => SfIcons.port,
-      'routes' || 'dualwan' => SfIcons.link,
-      'firewall' || 'portfwd' || 'dmz' || 'upnp' || 'parental' => SfIcons.shield,
-      'bandwidth' || 'live' || 'traffic' => SfIcons.arrows,
-      'usage' || 'qos' => SfIcons.chart,
-      'admin' || 'services' => SfIcons.settings,
-      'kernellog' || 'log' || 'doctor' => SfIcons.tools,
-      'guest' || 'mesh' || 'extend' || 'wireless' => SfIcons.wifi,
+      'wireless' => SfIcons.wifi,
+      'guest' => SfIcons.users,
+      'mesh' => SfIcons.router,
+      'extend' => SfIcons.link,
+      'interfaces' => SfIcons.port,
+      'live' => SfIcons.bolt,
+      'routes' => SfIcons.arrows,
+      'wan' => SfIcons.globe,
+      'lan' => SfIcons.router,
+      'ipv6' => SfIcons.chip,
+      'dualwan' => SfIcons.link,
+      'ddns' => SfIcons.pin,
+      'protection' => SfIcons.shield,
+      'parental' => SfIcons.users,
+      'firewall' => SfIcons.ban,
+      'portfwd' => SfIcons.port,
+      'dmz' => SfIcons.devices,
+      'upnp' => SfIcons.gamepad,
+      'vpn' => SfIcons.lock,
+      'tailscale' => SfIcons.globe,
+      'qos' => SfIcons.gauge,
+      'traffic' => SfIcons.chart,
+      'bandwidth' => SfIcons.devices,
+      'usage' => SfIcons.chart,
+      'admin' => SfIcons.settings,
+      'health' => SfIcons.chip,
+      'services' => SfIcons.tools,
+      'kernellog' => SfIcons.pencil,
+      'log' => SfIcons.search,
+      'doctor' => SfIcons.check,
+      'usb' => SfIcons.archive,
+      'software' => SfIcons.bag,
       _ => null,
     };
 
@@ -523,11 +552,18 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
     bool match(List<String> labels) => labels.any((l) => l.toLowerCase().contains(q));
     final specs = Features.all.where((s) => _allowed(s.id) && match([s.title, s.listSubtitle, s.group])).toList();
     final extras = widget.extras.where((e) => match([e.title, e.subtitle, e.group])).toList();
+    final spotlight = extras.where((e) => e.spotlight).toList();
     final quick = q.isEmpty ? widget.frequent.map(Features.byId).whereType<FeatureSpec>().toList() : const <FeatureSpec>[];
-    final groups = <String>{...Features.groups, ...extras.map((e) => e.group)}.toList();
+    // Tools first (they are the everyday ones), then the router's features, then app pages.
+    final extraGroups = extras.where((e) => !e.spotlight).map((e) => e.group).toSet();
+    final groups = <String>[
+      if (extraGroups.contains('Tools')) 'Tools',
+      ...Features.groups,
+      ...extraGroups.where((g) => g != 'Tools'),
+    ];
     final hidden = Features.all.where((s) => !_allowed(s.id)).length;
     final children = <Widget>[
-      PageHeading('All features', status: '${specs.length + extras.length} features', tone: PillTone.off),
+      PageHeading('More', status: '${specs.length + extras.length} features', tone: PillTone.off),
       SfField(
         controller: _filter,
         label: 'Find a feature',
@@ -537,45 +573,36 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
         },
       ),
       if (specs.isEmpty && extras.isEmpty) const Note('No features match your search.'),
+      for (final e in spotlight) _SpotlightCard(entry: e),
       if (quick.isNotEmpty) ...[
-        const Padding(padding: EdgeInsets.only(top: 6), child: SectionTitle('Frequently used')),
-        for (final pair in quick.chunked(2))
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _quickTile(context, pair[0])),
-              const SizedBox(width: 8),
-              Expanded(child: pair.length > 1 ? _quickTile(context, pair[1]) : const SizedBox.shrink()),
-            ]),
-          ),
+        _Section('Frequently used', SfHue.slate, [
+          for (final s in quick)
+            _FeatureCard(
+              title: s.title,
+              subtitle: s.listSubtitle,
+              icon: featureIcon(s.id) ?? groupLook(s.group).$1,
+              hue: groupLook(s.group).$2,
+              onTap: () => widget.onOpenFeature(s.id),
+            ),
+        ]),
       ],
     ];
     for (final group in groups) {
       final gs = specs.where((s) => s.group == group).toList();
-      final ge = extras.where((e) => e.group == group).toList();
+      final ge = extras.where((e) => e.group == group && !e.spotlight).toList();
       if (gs.isEmpty && ge.isEmpty) continue;
       final (groupIcon, hue) = groupLook(group);
-      children.add(Padding(padding: const EdgeInsets.only(top: 6), child: SectionTitle(group)));
-      children.add(SfList(children: [
-        for (final e in ge.where((e) => e.group == Features.protection))
-          SfListRow(title: e.title, subtitle: e.subtitle, icon: groupIcon, hue: hue, onTap: e.onTap, trailing: chevron(context)),
+      children.add(_Section(group, hue, [
         for (final s in gs)
-          SfListRow(
+          _FeatureCard(
             title: s.title,
             subtitle: s.listSubtitle,
             icon: featureIcon(s.id) ?? groupIcon,
             hue: hue,
             onTap: () => widget.onOpenFeature(s.id),
-            trailing: chevron(context),
           ),
-        for (final e in ge.where((e) => e.group != Features.protection))
-          SfListRow(
-            title: e.title,
-            subtitle: e.subtitle,
-            icon: _extraIcon(e.title) ?? groupIcon,
-            hue: hue,
-            onTap: e.onTap,
-            trailing: chevron(context),
-          ),
+        for (final e in ge)
+          _FeatureCard(title: e.title, subtitle: e.subtitle, icon: e.icon ?? _extraIcon(e.title) ?? groupIcon, hue: hue, onTap: e.onTap),
       ]));
     }
     if (hidden > 0) {
@@ -587,33 +614,153 @@ class _AllFeaturesListState extends State<AllFeaturesList> {
       child: SingleChildScrollView(
         controller: widget.scrollController,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        child: Gap(spacing: 10, children),
+        child: Gap(spacing: 12, children),
       ),
     );
   }
+}
 
-  Widget _quickTile(BuildContext context, FeatureSpec spec) {
+const _radius = 22.0;
+
+/// One group of More: a small label, then its features as a compact grid on one surface.
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.hue, this.tiles);
+  final String title;
+  final SfHue hue;
+  final List<Widget> tiles;
+  @override
+  Widget build(BuildContext context) {
     final c = SfTheme.of(context);
-    final (groupIcon, hue) = groupLook(spec.group);
+    final (fg, _) = hue.colors(c);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        child: Row(children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(title,
+                style: TextStyle(fontFamily: sfBodyFont, color: c.ink, fontWeight: FontWeight.w600, fontSize: 14.5)),
+          ),
+          Text('${tiles.length}', style: TextStyle(fontFamily: sfMonoFont, color: c.muted, fontSize: 12)),
+        ]),
+      ),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(_radius)),
+        child: LayoutBuilder(builder: (context, box) {
+          final columns = box.maxWidth >= 560 ? 6 : (box.maxWidth >= 330 ? 4 : 3);
+          final width = box.maxWidth / columns;
+          return Wrap(children: [for (final t in tiles) SizedBox(width: width, height: 94, child: t)]);
+        }),
+      ),
+    ]);
+  }
+}
+
+/// A launcher-style tile: a tinted icon and a short name. The longer description is read out
+/// by screen readers and shown in search results' matching.
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({required this.title, required this.subtitle, required this.icon, required this.hue, required this.onTap});
+  final String title, subtitle;
+  final SfIconData icon;
+  final SfHue hue;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = SfTheme.of(context);
+    final (fg, bg) = hue.colors(c);
     return Semantics(
       button: true,
-      label: 'Open ${spec.title}',
+      label: 'Open $title. $subtitle',
+      excludeSemantics: true,
       child: Material(
-        color: c.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: BorderSide(color: c.line)),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(13),
-          onTap: () => widget.onOpenFeature(spec.id),
+          onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Gap(spacing: 10, crossAxisAlignment: CrossAxisAlignment.start, [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                HueTile(icon: featureIcon(spec.id) ?? groupIcon, hue: hue, size: 35),
-                SfIcon(SfIcons.chevronRight, size: 15, color: c.muted),
-              ]),
-              Text(spec.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: c.ink)),
-              Text(spec.listSubtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+            padding: const EdgeInsets.fromLTRB(3, 8, 3, 4),
+            child: Column(children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+                child: SfIcon(icon, size: 21, color: fg),
+              ),
+              const SizedBox(height: 7),
+              Flexible(
+                  child: Text(title,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: sfBodyFont, color: c.ink, fontWeight: FontWeight.w500, fontSize: 11.5, height: 1.2))),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The App Store banner at the top of More: one compact row.
+class _SpotlightCard extends StatelessWidget {
+  const _SpotlightCard({required this.entry});
+  final ExtraEntry entry;
+  @override
+  Widget build(BuildContext context) {
+    final c = SfTheme.of(context);
+    return Semantics(
+      button: true,
+      label: 'Open ${entry.title}',
+      child: Material(
+        borderRadius: BorderRadius.circular(_radius),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_radius),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color.lerp(c.accent, Colors.white, c.isDark ? 0.12 : 0.1)!, c.accent],
+            ),
+          ),
+          child: InkWell(
+            onTap: entry.onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: Row(children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: c.accentInk.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+                  child: SfIcon(entry.icon ?? SfIcons.bag, size: 22, color: c.accentInk),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(entry.title,
+                        style: TextStyle(fontFamily: sfDisplayFont, color: c.accentInk, fontWeight: FontWeight.w700, fontSize: 17)),
+                    const SizedBox(height: 2),
+                    Text(entry.subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontFamily: sfBodyFont, color: c.accentInk.withValues(alpha: 0.8), fontSize: 12, height: 1.3)),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
+                  child: Text('Browse',
+                      style: TextStyle(fontFamily: sfBodyFont, color: c.accent, fontWeight: FontWeight.w700, fontSize: 13)),
+                ),
+              ]),
+            ),
           ),
         ),
       ),
@@ -679,9 +826,13 @@ class WifiNetworkScreen extends StatelessWidget {
     required this.onSignInAgain,
     required this.changes,
     required this.onDevice,
+    this.phoneMac,
   });
   final LoadHolder<FeatureView> holder;
   final WifiNetworkKey networkKey;
+
+  /// This phone's hardware address, when it is one of the router's devices.
+  final String? phoneMac;
   final DeviceList? devices;
   final VoidCallback onSignInAgain;
   final ChangeController? changes;
@@ -699,11 +850,11 @@ class WifiNetworkScreen extends StatelessWidget {
           final clients = network.key.ifname == null ? null : devices?.wifiClients[network.key.ifname];
           final status = network.view.pill;
           final settings = network.view.sections.firstOrNull;
-          final hue = network.band == '5 GHz' ? SfHue.blue : SfHue.green;
+          final hue = network.band == '5 GHz' ? SfHue.blue : SfHue.iris;
           final metrics = [
             ViewRow('Band', value: network.band),
             ViewRow('Security', value: network.security),
-            ViewRow('Connected', value: clients == null ? 'Unavailable' : '${clients.length} devices'),
+            ViewRow('Connected', value: clients == null ? 'Unavailable' : devicesText(clients.length)),
             ...?settings?.rows,
           ].where((r) => r.value.isNotBlank).toList();
           final changes = this.changes;
@@ -719,9 +870,9 @@ class WifiNetworkScreen extends StatelessWidget {
               ]),
               ...metricGrid(metrics),
             ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const SectionTitle('Connected devices'),
-              if (clients != null) Pill('${clients.length} devices', tone: PillTone.off),
+            Row(children: [
+              const Expanded(child: SectionTitle('Connected devices')),
+              if (clients != null) Pill(devicesText(clients.length), tone: PillTone.off),
             ]),
             SfList(children: [
               if (clients == null || clients.isEmpty)
@@ -740,6 +891,18 @@ class WifiNetworkScreen extends StatelessWidget {
                     );
                   }),
             ]),
+            if (network.key.section != null)
+              WifiAccessCard(
+                access: WifiAccess(
+                    section: network.key.section!,
+                    networkName: network.name,
+                    mode: WifiAccessMode.parse(network.macfilter),
+                    list: WifiAccessChanges.normalise(network.maclist)),
+                devices: devices,
+                changes: changes,
+                phoneMac: phoneMac,
+                phoneOnThisNetwork: phoneMac != null && (clients?.contains(phoneMac) ?? false),
+              ),
             const SectionTitle('Network settings'),
             SfList(children: [
               if (settings?.form != null && changes != null)
@@ -797,7 +960,7 @@ class ServicesScreen extends StatelessWidget {
                   title: s.name,
                   subtitle: s.enabled ? 'Starts at boot' : 'Does not start at boot',
                   icon: SfIcons.port,
-                  hue: SfHue.green,
+                  hue: SfHue.iris,
                   onTap: () => _serviceDialog(context, s),
                   trailing: Pill(_serviceStatus(s).text, tone: _serviceStatus(s).tone),
                 ),

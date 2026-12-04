@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart' hide FormField;
 
 import '../../../app_container.dart';
@@ -21,6 +22,8 @@ import '../../adguard/ui/ag_page_screen.dart';
 import '../../demo/demo_mode.dart';
 import '../../devices/devices.dart';
 import '../../devices/family_profiles.dart';
+import '../../devices/ui/device_layouts.dart';
+import '../../devices/ui/device_tree.dart';
 import '../../devices/ui/devices_screens.dart';
 import '../../guestqr/guest_qr.dart';
 import '../../home/home_models.dart';
@@ -40,9 +43,25 @@ import '../../router/ui/feature_screens.dart';
 import '../../router/ui/tools_screens.dart';
 import '../../settings/router_settings_handler.dart';
 import '../../settings/ui/settings_screens.dart';
+import '../../routers/router_discovery.dart';
+import '../../routers/router_setup.dart';
+import '../../toolkit/adguard_dns.dart';
+import '../../toolkit/speed_limits.dart';
+import '../../toolkit/ui/adguard_dns_card.dart';
+import '../../toolkit/ui/speed_limit_card.dart';
+import '../../toolkit/router_toolbox.dart';
+import '../../toolkit/speed_test.dart';
+import '../../toolkit/ui/app_store_screen.dart';
+import '../../toolkit/ui/backup_screen.dart';
+import '../../toolkit/ui/channel_screen.dart';
+import '../../toolkit/ui/speed_test_screen.dart';
 import '../router_web_pages.dart';
 import '../shell_nav.dart';
+import 'nav_styles.dart';
 import 'router_web_view.dart';
+
+/// The Wi-Fi tab's channel advisor page id.
+const channelsPage = 'channels';
 
 /// The signed-in app: top bar, six tabs, and every screen reached from them.
 class RouterShell extends StatefulWidget {
@@ -78,6 +97,32 @@ class _RouterShellState extends State<RouterShell> {
 
   late final bool isDemo = DemoMode.isDemo(widget.profile);
   late final String routerAddress = session.endpoint;
+
+  /// One-time setup: installs the app's permission file on the router over SSH.
+  Future<SetupResult> _setUpRouter(String password) async {
+    final host = parsedUrl?.host ?? '';
+    final acl = await rootBundle.loadString('docs/router/shaazifi.json');
+    try {
+      final shell = await SshSetupShell.connect(host, password,
+          knownKey: container.store.getString(_hostKeyKey),
+          onNewKey: (key) => unawaited(container.store.setString(_hostKeyKey, key)));
+      return await RouterSetup.install(shell, acl);
+    } on SetupLoginFailed catch (e) {
+      return SetupFailed(e.message);
+    } catch (_) {
+      return const SetupFailed('Setup did not finish. Nothing was changed.');
+    }
+  }
+
+  String get _hostKeyKey => 'ssh_host_key_${currentProfile.id}';
+
+  /// After a router is replaced or reset, its new identity is learned on the next setup.
+  void _forgetHostKey() => unawaited(container.store.setString(_hostKeyKey, ''));
+
+  /// This phone's own addresses, to find it among the router's devices.
+  List<String> _phoneIps = const [];
+  String? _phoneMac(DeviceList? list) =>
+      _phoneIps.isEmpty ? null : list?.devices.where((d) => _phoneIps.contains(d.ip)).firstOrNull?.mac.toUpperCase();
   late final Uri? parsedUrl = Uri.tryParse(routerAddress);
   late final String routerOrigin = _origin();
   late final String webPin = session.viaVpn
@@ -86,6 +131,9 @@ class _RouterShellState extends State<RouterShell> {
 
   late final UbusClientCaller _caller = UbusClientCaller(container.ubusClient, routerAddress, session.token);
   late final RouterReader reader = RouterReader(_caller);
+
+  /// Backup, restore and app store calls (allowlisted in [RouterToolbox]).
+  late final RouterToolbox toolbox = RouterToolbox(container.http, routerOrigin, () => session.token, _caller);
   late final HomeStateHolder homeStateHolder =
       isDemo ? HomeStateHolder(DemoHomeRepository(), demo: true) : HomeStateHolder(UbusHomeRepository(_caller));
   late AdGuardStateHolder adGuardStateHolder;
@@ -145,6 +193,12 @@ class _RouterShellState extends State<RouterShell> {
   String deviceKind = 'All devices';
   DeviceSort deviceSort = DeviceSort.traffic;
   Set<String> collapsedNetworks = {};
+
+  /// The Devices tab shows the live tree unless the person switched to the list.
+  DeviceLayout deviceLayout = DeviceLayout.tree;
+
+  /// The device open in the tree's desk; null picks the busiest one.
+  String? treeMac;
   String moreFilter = '';
 
   String _origin() {
@@ -190,6 +244,9 @@ class _RouterShellState extends State<RouterShell> {
       if (mounted) setState(() => _canUnlock = v);
     });
     if (!isDemo) {
+      IoDiscoveryNet().ownAddresses().then((a) {
+        if (mounted) setState(() => _phoneIps = a);
+      }, onError: (_) {});
       RouterWebPages.detectUntangled(container.http, routerOrigin).then((v) {
         if (mounted) setState(() => hasUntangled = v);
       }, onError: (_) {});
@@ -289,7 +346,9 @@ class _RouterShellState extends State<RouterShell> {
     final next = switch (id) {
       'parental' => nav.openParental(),
       'wireless' => nav.select(MainTab.wifi),
-      'guest' || 'mesh' || 'extend' => nav.openWifiFeature(id),
+      'guest' || 'mesh' || 'extend' || 'channels' => nav.openWifiFeature(id),
+      // The app store replaces the plain list of installed packages.
+      'software' => nav.openMore(const MoreAppStore()),
       _ => nav.openMore(MoreFeature(id)),
     };
     go(next);
@@ -311,7 +370,10 @@ class _RouterShellState extends State<RouterShell> {
             onOpen: (webUi) => go(nav.openMore(MoreRouterPages(webUi, featureId))),
           );
 
-  String? get subTitle {
+  String? get subTitle => titleOf(nav);
+
+  /// The name of the screen [nav] shows, when it is not a main tab.
+  String? titleOf(ShellNavState nav) {
     if (nav.deviceMac != null) return 'Device details';
     if (nav.wifiNetwork != null) return 'Network details';
     if (nav.parentalMac != null) return 'Parental controls';
@@ -322,6 +384,9 @@ class _RouterShellState extends State<RouterShell> {
         MoreFeature(:final id) => Features.byId(id)?.title,
         MoreRouterPages(:final webUi) => webUi.label,
         MoreDiagnostics() => 'Diagnostics',
+        MoreSpeedTest() => 'Speed test',
+        MoreBackup() => 'Backup and restore',
+        MoreAppStore() => 'App store',
         MoreAbout() => 'About',
         MoreActivity() => 'Activity',
         MoreAllDevices() => 'All routers',
@@ -329,7 +394,10 @@ class _RouterShellState extends State<RouterShell> {
         null => null,
       };
     }
-    if (nav.tab == MainTab.wifi) return nav.wifiPage == null ? null : Features.byId(nav.wifiPage!)?.title;
+    if (nav.tab == MainTab.wifi) {
+      if (nav.wifiPage == channelsPage) return 'Best channel';
+      return nav.wifiPage == null ? null : Features.byId(nav.wifiPage!)?.title;
+    }
     if (nav.tab == MainTab.adGuard) return AgPage.byId(nav.adGuardPage)?.title ?? (nav.queryLogOpen ? 'Query log' : null);
     return null;
   }
@@ -354,7 +422,9 @@ class _RouterShellState extends State<RouterShell> {
     final dark = themeStore.current.value.isDark(MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     final trafficHolder = holderFor(Features.byId('bandwidth')!);
 
-    return Watch<LoadState<DeviceList>>(devicesHolder.state, (context, devicesState) {
+    return ValueListenableBuilder<NavStyle>(
+        valueListenable: container.navStyle.current,
+        builder: (context, style, _) => Watch<LoadState<DeviceList>>(devicesHolder.state, (context, devicesState) {
       final deviceList = loadedValue(devicesState);
       return KnownDevices(
         devices: deviceList?.devices ?? const [],
@@ -377,13 +447,19 @@ class _RouterShellState extends State<RouterShell> {
                     dark: dark,
                     onSwitch: signOut,
                     onTheme: () => themeStore.set(dark ? ThemeChoice.light : ThemeChoice.dark),
-                    menu: isDemo
-                        ? [TopBarAction('Leave the demo', signOut, destructive: true)]
-                        : [
-                            TopBarAction('Reconnect', () => setState(() => isReconnecting = true)),
-                            TopBarAction('Sign out', signOut, destructive: true),
-                          ],
+                    menu: [
+                      TopBarAction('Navigation style', () => showNavStylePicker(context, container.navStyle)),
+                      if (isDemo) TopBarAction('Leave the demo', signOut, destructive: true),
+                      if (!isDemo) TopBarAction('Reconnect', () => setState(() => isReconnecting = true)),
+                      if (!isDemo) TopBarAction('Sign out', signOut, destructive: true),
+                    ],
                   ),
+                  if (style == NavStyle.carousel)
+                    CarouselStage(
+                      selected: destinationIndex(nav),
+                      onSelect: _goDestination,
+                      summaries: (i) => _summary(i, deviceList),
+                    ),
                   if (subTitle != null)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -393,12 +469,18 @@ class _RouterShellState extends State<RouterShell> {
                       ),
                     ),
                   Expanded(
-                    child: Watch<LoadState<FeatureView>>(
-                        trafficHolder.state, (context, ts) => _body(context, deviceList, loadedValue(ts), trafficHolder)),
+                    child: _framed(
+                      style,
+                      Watch<LoadState<FeatureView>>(
+                          trafficHolder.state, (context, ts) => _body(context, deviceList, loadedValue(ts), trafficHolder)),
+                    ),
                   ),
                 ]),
               ),
-              bottomNavigationBar: SfBottomBar(
+              bottomNavigationBar: switch (style) {
+                NavStyle.carousel => null,
+                NavStyle.crown => CrownBar(selected: destinationIndex(nav), onSelect: _goDestination),
+                NavStyle.tabs => SfBottomBar(
                 items: [
                   for (final tab in MainTab.values)
                     BottomBarItem(
@@ -416,11 +498,46 @@ class _RouterShellState extends State<RouterShell> {
                 selectedIndex: nav.tab.index,
                 onSelect: (i) => go(nav.select(MainTab.values[i])),
               ),
+              },
             ),
           ),
         ),
       );
-    });
+    }));
+  }
+
+  void _goDestination(int i) => go(shellDestinations[i].open(nav));
+
+  /// In the carousel the page sits on a sheet that slides up under the turntable.
+  Widget _framed(NavStyle style, Widget body) {
+    if (style != NavStyle.carousel) return body;
+    final c = SfTheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: c.isDark ? 0.4 : 0.08), blurRadius: 24, offset: const Offset(0, -6))],
+      ),
+      child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(26)), child: body),
+    );
+  }
+
+  /// The live line on each carousel card.
+  String? _summary(int i, DeviceList? devices) {
+    final online = devices?.devices.where((d) => d.online).length;
+    return switch (shellDestinations[i].label) {
+      'Home' => currentProfile.name,
+      'Devices' => online == null ? 'Who is online' : '$online online',
+      'Wi-Fi' => 'Networks, channel',
+      'AdGuard' => 'Ad blocking',
+      'Family' => 'Profiles, bedtimes',
+      'App Store' => 'Add-ons',
+      'Speed test' => 'Live speed',
+      'Diagnostics' => 'Ping, trace, DNS',
+      'Backup' => 'Save settings',
+      'Activity' => 'Recent changes',
+      'Settings' => 'App and router',
+      _ => 'Every feature',
+    };
   }
 
   String _origin2() {
@@ -429,7 +546,50 @@ class _RouterShellState extends State<RouterShell> {
     if (previous?.deviceMac != null) return 'device';
     if (previous?.familyProfileId != null) return 'profile';
     if (previous?.queryLogOpen ?? false) return 'Query log';
-    return (previous?.tab ?? nav.tab).label;
+    // The page Back really returns to, e.g. "Back to App store" rather than "Back to More".
+    return previous == null ? nav.tab.label : (titleOf(previous) ?? previous.tab.label);
+  }
+
+  /// The page for one device: full screen, or inside the Devices tree's desk when [scrollController] is given.
+  Widget _deviceDetail(DeviceList list, Device selected, LoadHolder<FeatureView> trafficHolder, {ScrollController? scrollController}) {
+    final ifnames = list.wifiClients.entries.where((e) => e.value.contains(selected.mac)).toList();
+    final ifname = ifnames.length == 1 ? ifnames.single.key : null;
+    final wireless = holderFor(Features.byId('wireless')!);
+    Widget detail = Watch<LoadState<FeatureView>>(wireless.state, (context, ws) {
+      final wifi = loadedValue(ws);
+      final matches = ifname == null ? const <WifiNetworkDetail>[] : (wifi?.wifiNetworks ?? const []).where((n) => n.key.ifname == ifname).toList();
+      final network = matches.length == 1 ? matches.single : null;
+      return DeviceDetailScreen(
+        scrollController: scrollController,
+        embedded: scrollController != null,
+        device: selected,
+        devices: list,
+        traffic: trafficHolder,
+        usage: holderFor(Features.byId('usage')!),
+        changes: changes,
+        demo: isDemo,
+        routerIp: parsedUrl?.host ?? '',
+        onParental: () => go(nav.openParental(selected.mac)),
+        routerPageAction: routerPageAction?.call('Open in the router pages', 'devices') ?? const SizedBox.shrink(),
+        networkName: network?.name,
+        onNetwork: network == null ? null : () => go(nav.openWifiNetwork(network.key)),
+        extra: [
+          SpeedLimitCard(
+            key: ValueKey('limit-${selected.mac}'),
+            mac: selected.mac,
+            deviceName: selected.name,
+            ip: selected.ip,
+            load: () async => isDemo ? const SpeedLimitState(supported: true) : await SpeedLimits.load(reader),
+            changes: changes,
+            onSetup: isDemo ? null : _setUpRouter,
+            onForgetRouterIdentity: isDemo ? null : _forgetHostKey,
+            onReconnect: () => setState(() => isReconnecting = true),
+          ),
+        ],
+      );
+    });
+    if (ifname != null && wireless.state.value is Loading) detail = Poll.holder(wireless, child: detail);
+    return detail;
   }
 
   Widget _body(BuildContext context, DeviceList? deviceList, FeatureView? liveTraffic, LoadHolder<FeatureView> trafficHolder) {
@@ -441,29 +601,7 @@ class _RouterShellState extends State<RouterShell> {
         content: (context, list, _) {
           final selected = list.devices.where((d) => d.mac == route.deviceMac).firstOrNull;
           if (selected == null) return const Padding(padding: EdgeInsets.all(16), child: Note('This device is unavailable.'));
-          final ifnames = list.wifiClients.entries.where((e) => e.value.contains(selected.mac)).toList();
-          final ifname = ifnames.length == 1 ? ifnames.single.key : null;
-          final wireless = holderFor(Features.byId('wireless')!);
-          Widget detail = Watch<LoadState<FeatureView>>(wireless.state, (context, ws) {
-            final wifi = loadedValue(ws);
-            final matches = ifname == null ? const <WifiNetworkDetail>[] : (wifi?.wifiNetworks ?? const []).where((n) => n.key.ifname == ifname).toList();
-            final network = matches.length == 1 ? matches.single : null;
-            return DeviceDetailScreen(
-              device: selected,
-              devices: list,
-              traffic: trafficHolder,
-              usage: holderFor(Features.byId('usage')!),
-              changes: changes,
-              demo: isDemo,
-              routerIp: parsedUrl?.host ?? '',
-              onParental: () => go(nav.openParental(selected.mac)),
-              routerPageAction: routerPageAction?.call('Open in the router pages', 'devices') ?? const SizedBox.shrink(),
-              networkName: network?.name,
-              onNetwork: network == null ? null : () => go(nav.openWifiNetwork(network.key)),
-            );
-          });
-          if (ifname != null && wireless.state.value is Loading) detail = Poll.holder(wireless, child: detail);
-          return detail;
+          return _deviceDetail(list, selected, trafficHolder);
         },
       );
     }
@@ -475,6 +613,7 @@ class _RouterShellState extends State<RouterShell> {
         onSignInAgain: signOut,
         changes: deviceChanges,
         onDevice: (mac) => go(nav.openDevice(mac)),
+        phoneMac: _phoneMac(deviceList),
       );
     }
     switch (nav.tab) {
@@ -496,9 +635,29 @@ class _RouterShellState extends State<RouterShell> {
           ),
         );
       case MainTab.devices:
+        if (deviceLayout != DeviceLayout.list) {
+          return Poll.holder(
+            trafficHolder,
+            child: DeviceTreeScreen(
+              holder: devicesHolder,
+              onSignInAgain: signOut,
+              filter: deviceFilter,
+              onFilterChange: (v) => setState(() => deviceFilter = v),
+              kind: deviceKind,
+              onKindChange: (v) => setState(() => deviceKind = v),
+              liveTraffic: liveTraffic,
+              selectedMac: treeMac,
+              onSelect: (mac) => setState(() => treeMac = mac),
+              desk: (list, device, controller) => _deviceDetail(list, device, trafficHolder, scrollController: controller),
+              layout: deviceLayout,
+              onLayoutChange: (l) => setState(() => deviceLayout = l),
+            ),
+          );
+        }
         return Poll.holder(
           trafficHolder,
           child: DevicesScreen(
+            onTreeView: () => setState(() => deviceLayout = DeviceLayout.tree),
             holder: devicesHolder,
             onSignInAgain: signOut,
             onOpenDevice: (d) => go(nav.openDevice(d.mac)),
@@ -516,6 +675,9 @@ class _RouterShellState extends State<RouterShell> {
           ),
         );
       case MainTab.wifi:
+        if (nav.wifiPage == channelsPage) {
+          return ChannelScreen(reader: isDemo ? null : reader, onPlan: deviceChanges?.requestResult);
+        }
         final sub = nav.wifiPage == null ? null : Features.byId(nav.wifiPage!);
         if (sub != null) {
           return FeatureScreen(
@@ -540,13 +702,21 @@ class _RouterShellState extends State<RouterShell> {
           footer: [
             const SectionTitle('Wireless tools'),
             SfList(children: [
+              SfListRow(
+                title: 'Best channel',
+                subtitle: 'Find the quietest channel near you',
+                onTap: () => go(nav.openWifiFeature(channelsPage)),
+                icon: SfIcons.wifi,
+                hue: SfHue.steel,
+                trailing: SfIcon(SfIcons.chevronRight, color: c.muted, size: 18),
+              ),
               for (final spec in Features.all.where((s) => s.group == Features.wifi && s.id != 'wireless'))
                 SfListRow(
                   title: spec.title,
                   subtitle: spec.listSubtitle,
                   onTap: () => go(nav.openWifiFeature(spec.id)),
                   icon: SfIcons.wifi,
-                  hue: SfHue.teal,
+                  hue: SfHue.steel,
                   trailing: SfIcon(SfIcons.chevronRight, color: c.muted, size: 18),
                 ),
             ]),
@@ -612,13 +782,23 @@ class _RouterShellState extends State<RouterShell> {
         filter: moreFilter,
         onFilterChange: (v) => setState(() => moreFilter = v),
         extras: [
+          ExtraEntry('Tools', 'Router App Store', 'Add ad blocking, VPNs, usage tracking and more in one tap',
+              () => go(nav.openMore(const MoreAppStore())),
+              icon: SfIcons.bag, spotlight: true),
+          ExtraEntry('Tools', 'Speed test', 'How fast your internet is, live',
+              () => go(nav.openMore(const MoreSpeedTest())),
+              icon: SfIcons.gauge),
+          ExtraEntry('Tools', 'Backup and restore', 'Save router settings to this phone',
+              () => go(nav.openMore(const MoreBackup())),
+              icon: SfIcons.archive),
+          ExtraEntry('Tools', 'Diagnostics', 'Ping, trace route, DNS lookup',
+              () => go(nav.openMore(const MoreDiagnostics())),
+              icon: SfIcons.tools),
           if (hasUntangled)
             ExtraEntry('Router pages', 'UnTangled pages', "The router's UnTangled web interface",
                 () => go(nav.openMore(const MoreRouterPages(RouterWebUi.untangled)))),
           ExtraEntry('Router pages', 'Advanced settings (LuCI)', 'Every OpenWrt setting',
               () => go(nav.openMore(const MoreRouterPages(RouterWebUi.luci)))),
-          ExtraEntry('Tools', 'Diagnostics', 'Ping, trace route and DNS lookup from the router',
-              () => go(nav.openMore(const MoreDiagnostics()))),
           ExtraEntry('App', 'Settings', 'AdGuard address, security, forget this router', () => go(nav.openMore(const MoreSettings()))),
           ExtraEntry('App', 'Activity', 'Changes made from this app', () => go(nav.openMore(const MoreActivity()))),
           ExtraEntry('App', 'Devices on all routers', "Search every saved router's devices",
@@ -663,6 +843,21 @@ class _RouterShellState extends State<RouterShell> {
       initialHost: base?.host ?? '',
       initialPort: base == null || !base.hasPort ? '' : '${base.port}',
       initialProtocol: base?.scheme ?? 'http',
+      extra: (status) => AdGuardDnsCard(
+        key: ValueKey('agdns-${base?.host}-${status.dnsPort}'),
+        load: () async => isDemo
+            ? const DnsmasqSetup(section: 'cfg01411c', servers: [], noResolv: false, port: 53)
+            : (() async {
+                final dhcp = await reader.uci('dhcp', required: false);
+                return dhcp == null ? null : DnsmasqSetup.parse(dhcp);
+              })(),
+        adGuardHost: base?.host ?? '',
+        routerIp: parsedUrl?.host ?? '',
+        adGuardDnsPort: status.dnsPort,
+        changes: deviceChanges,
+        store: container.store,
+        storeKey: 'adguard_dns_before_${currentProfile.id}',
+      ),
       onSaveAddress: (host, port, protocol) async {
         final result = await container.routerSettingsHandler.saveAdGuardAddress(currentProfile.id, host, port, protocol);
         switch (result) {
@@ -693,6 +888,12 @@ class _RouterShellState extends State<RouterShell> {
       }
     });
   }
+
+  /// Records a one-off router action (backup, restore, software) in the Activity log.
+  void _logActivity(String title, String result) => unawaited(container.activityStore
+      .add(ActivityEntry(
+          time: DateTime.now().millisecondsSinceEpoch, router: currentProfile.name, title: title, result: result, lines: const []))
+      .catchError((_) {}));
 
   Widget _morePage(MorePage page) {
     switch (page) {
@@ -732,6 +933,26 @@ class _RouterShellState extends State<RouterShell> {
         return AllDevicesScreen(store: container.deviceCache);
       case MoreDiagnostics():
         return DiagnosticsScreen(run: (tool, host) => runDiagnostic(isDemo ? null : reader, tool, host));
+      case MoreSpeedTest():
+        return SpeedTestScreen(
+          demo: isDemo,
+          newTest: () => SpeedTest(isDemo ? DemoSpeedTransport() : CloudflareSpeedTransport()),
+        );
+      case MoreAppStore():
+        return AppStoreScreen(
+          backend: isDemo ? DemoStoreBackend() : RouterStoreBackend(toolbox, reader),
+          onOpenFeature: openFeature,
+          onActivity: _logActivity,
+        );
+      case MoreBackup():
+        return BackupScreen(
+          toolbox: toolbox,
+          store: container.backupStore,
+          routerId: currentProfile.id,
+          routerName: currentProfile.name,
+          onRestarting: () => setState(() => isReconnecting = true),
+          onActivity: _logActivity,
+        );
       case MoreSettings():
         return SettingsScreen(
           profile: currentProfile,

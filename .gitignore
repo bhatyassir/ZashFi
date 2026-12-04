@@ -50,3 +50,4 @@ app.*.map.json
 /android/.gradle/
 /android/local.properties
 /android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+!android/app/preview.keystore
