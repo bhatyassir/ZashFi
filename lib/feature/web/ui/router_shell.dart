@@ -22,6 +22,7 @@ import '../../adguard/ui/ag_page_screen.dart';
 import '../../demo/demo_mode.dart';
 import '../../devices/devices.dart';
 import '../../devices/family_profiles.dart';
+import '../../devices/ui/device_layouts.dart';
 import '../../devices/ui/device_tree.dart';
 import '../../devices/ui/devices_screens.dart';
 import '../../guestqr/guest_qr.dart';
@@ -194,7 +195,7 @@ class _RouterShellState extends State<RouterShell> {
   Set<String> collapsedNetworks = {};
 
   /// The Devices tab shows the live tree unless the person switched to the list.
-  bool deviceTree = true;
+  DeviceLayout deviceLayout = DeviceLayout.tree;
 
   /// The device open in the tree's desk; null picks the busiest one.
   String? treeMac;
@@ -634,7 +635,7 @@ class _RouterShellState extends State<RouterShell> {
           ),
         );
       case MainTab.devices:
-        if (deviceTree) {
+        if (deviceLayout != DeviceLayout.list) {
           return Poll.holder(
             trafficHolder,
             child: DeviceTreeScreen(
@@ -648,14 +649,15 @@ class _RouterShellState extends State<RouterShell> {
               selectedMac: treeMac,
               onSelect: (mac) => setState(() => treeMac = mac),
               desk: (list, device, controller) => _deviceDetail(list, device, trafficHolder, scrollController: controller),
-              onListView: () => setState(() => deviceTree = false),
+              layout: deviceLayout,
+              onLayoutChange: (l) => setState(() => deviceLayout = l),
             ),
           );
         }
         return Poll.holder(
           trafficHolder,
           child: DevicesScreen(
-            onTreeView: () => setState(() => deviceTree = true),
+            onTreeView: () => setState(() => deviceLayout = DeviceLayout.tree),
             holder: devicesHolder,
             onSignInAgain: signOut,
             onOpenDevice: (d) => go(nav.openDevice(d.mac)),

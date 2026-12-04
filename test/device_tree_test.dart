@@ -44,12 +44,22 @@ void main() {
     expect(find.text('Office laptop'), findsNWidgets(2));
     expect(find.text('Smart TV'), findsOneWidget);
 
-    // Paused and offline devices say so in the tree.
+    // Only devices connected right now are drawn; paused ones stay so they can be let back on.
     expect(find.text('Paused'), findsWidgets);
-    expect(find.text('Offline'), findsWidgets);
+    expect(find.text('Offline'), findsNothing);
+    expect(find.textContaining('8 active now'), findsOneWidget);
+    expect(find.text('Desktop PC'), findsNothing);
+    expect(find.text('Not active now'), findsOneWidget); // Desktop PC and an IPv6-only entry
+    await tester.ensureVisible(find.text('Not active now'));
+    await tester.tap(find.text('Not active now'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Desktop PC'), findsOneWidget);
+    expect(find.textContaining('IPv6 · '), findsOneWidget);
+    await tester.tap(find.text('Not active now'));
+    await tester.pump(const Duration(milliseconds: 500));
 
     // Devices without a name are folded into one box per branch, and get a description.
-    expect(find.text('2 unnamed ▸'), findsNWidgets(2));
+    expect(find.text('2 unnamed ▸'), findsOneWidget);
     expect(find.text('192.168.1.105'), findsNothing);
     await tester.tap(find.text('2 unnamed ▸').last);
     await tester.pump(const Duration(milliseconds: 500));
@@ -60,8 +70,21 @@ void main() {
     expect(find.text('Give it a name'), findsNothing); // the demo changes nothing
     expect(find.textContaining('00:9E:C8:41:22:07'), findsWidgets);
 
-    // The list is one tap away, and back again.
-    await tester.tap(find.text('List view'));
+    // Layouts A, B and C sit beside the tree, and the list is one tap away, and back again.
+    for (final layout in ['Sections', 'Wrapped', 'Named first']) {
+      await tester.ensureVisible(find.text(layout));
+      await tester.pump();
+      await tester.tap(find.text(layout));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('ZashFi router'), findsOneWidget, reason: layout);
+      expect(find.text('Office laptop'), findsWidgets, reason: layout);
+      expect(find.text('Desktop PC'), findsNothing, reason: layout);
+      expect(tester.takeException(), isNull, reason: layout);
+    }
+    expect(find.textContaining('Your devices · '), findsOneWidget);
+    await tester.ensureVisible(find.text('List'));
+    await tester.pump();
+    await tester.tap(find.text('List'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Tree view'), findsOneWidget);
     expect(find.text('ZashFi router'), findsNothing);

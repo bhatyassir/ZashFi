@@ -413,7 +413,8 @@ class Features {
               DeviceRate(name: 'Office laptop', mac: null, address: '192.168.1.31', downBytesPerSec: 310000, upBytesPerSec: 115000, connections: 27,
                   top: [Remote('198.51.100.20', '443', 'tcp', 250000, 100000)]),
               DeviceRate(name: 'Pixel 8', mac: null, address: '192.168.1.42', downBytesPerSec: 27500, upBytesPerSec: 6000, connections: 9, top: []),
-              DeviceRate(name: 'Printer', mac: null, address: '192.168.1.60', downBytesPerSec: 0, upBytesPerSec: 0, connections: 1, top: []),
+              DeviceRate(name: 'Printer', mac: null, address: '192.0.2.60', downBytesPerSec: 0, upBytesPerSec: 0, connections: 1, top: []),
+              DeviceRate(name: '192.168.1.163', mac: null, address: '192.168.1.163', downBytesPerSec: 0, upBytesPerSec: 0, connections: 2, top: []),
             ], 2612500, 162000),
             const {}), load: (r, ctx) async {
       await r.gate();

@@ -479,7 +479,7 @@ final DeviceList demoDevices = () {
           days: 'Mon Tue Wed Thu Fri', from: '21:00', until: '07:00', family: bedtime),
     ],
     wifiClients: const {
-      'wlan0': {'02:00:00:00:00:04'},
+      'wlan0': {'02:00:00:00:00:04', '00:9E:C8:41:22:07', '9E:41:0B:77:D2:18'},
       'wlan1': {'02:00:00:00:00:01', '02:00:00:00:00:03'},
     },
   );

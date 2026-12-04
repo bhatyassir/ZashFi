@@ -11,17 +11,8 @@ import '../../router/feature_models.dart';
 import '../../router/phase3.dart';
 import '../devices.dart';
 import '../makers.dart';
+import 'device_layouts.dart';
 import 'devices_screens.dart';
-
-/// The branches of the tree, in the order they are drawn.
-const _branches = [
-  (Connection.wired, 'Cable'),
-  (Connection.wifi5, '5 GHz'),
-  (Connection.wifi6, '6 GHz'),
-  (Connection.wifi24, '2.4 GHz'),
-  (Connection.wifi, 'Wi-Fi'),
-  (Connection.unknown, 'Not reported'),
-];
 
 /// The Devices page as a live family tree: internet, router, one branch per connection type and
 /// the devices under it, with traffic running down each branch. The chosen device stays open in
@@ -39,7 +30,8 @@ class DeviceTreeScreen extends StatelessWidget {
     required this.selectedMac,
     required this.onSelect,
     required this.desk,
-    required this.onListView,
+    required this.layout,
+    required this.onLayoutChange,
   });
   final LoadHolder<DeviceList> holder;
   final VoidCallback onSignInAgain;
@@ -50,7 +42,8 @@ class DeviceTreeScreen extends StatelessWidget {
 
   /// The device page for [Device], laid out for the desk's scroll controller.
   final Widget Function(DeviceList list, Device device, ScrollController controller) desk;
-  final VoidCallback onListView;
+  final DeviceLayout layout;
+  final ValueChanged<DeviceLayout> onLayoutChange;
 
   @override
   Widget build(BuildContext context) => LoadStateView<DeviceList>(
@@ -62,12 +55,18 @@ class DeviceTreeScreen extends StatelessWidget {
   Widget _content(BuildContext context, DeviceList list) {
     final c = SfTheme.of(context);
     final base = list.devices;
-    final shown = filterDevices(base, filter, kind);
+    final active = activeMacs(list, liveTraffic);
+    bool now(Device d) => isShownByDefault(d, active);
+    final matching = filterDevices(base, filter, kind);
+    final shown = matching.where(now).toList();
+    final later = matching.where((d) => !now(d)).toList();
     double? rate(Device d) => d.online && !d.blocked ? matchDeviceRate(d, base, liveTraffic) : 0;
     final selected = base.where((d) => d.mac == selectedMac).firstOrNull ??
-        (stableSorted(base.where((d) => d.online && d.hasName).toList(), (a, b) => (rate(b) ?? 0).compareTo(rate(a) ?? 0)).firstOrNull ??
+        (stableSorted(base.where((d) => d.online && d.hasName && now(d)).toList(), (a, b) => (rate(b) ?? 0).compareTo(rate(a) ?? 0)).firstOrNull ??
+            shown.firstOrNull ??
             base.firstOrNull);
     final picture = liveTraffic?.bandwidth;
+    final down = picture == null ? null : '↓ ${RealtimeStats.rateText(picture.totalDownBytesPerSec)}';
     final networks = <String, DeviceNetwork>{};
     for (final n in base.map((d) => d.network).whereType<DeviceNetwork>()) {
       networks.putIfAbsent(n.key, () => n);
@@ -75,15 +74,25 @@ class DeviceTreeScreen extends StatelessWidget {
     final top = ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: [
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(child: Text('Devices', style: SfText.big.copyWith(color: c.ink))),
-        TextButton(onPressed: onListView, child: const Text('List view')),
       ]),
       Text(
           [
-            '${list.online} online',
+            active == null ? '${list.online} online' : '${base.where(now).length} active now',
             if (picture != null) '↓ ${RealtimeStats.rateText(picture.totalDownBytesPerSec)}  ↑ ${RealtimeStats.rateText(picture.totalUpBytesPerSec)}',
           ].join(' · '),
           style: SfText.mono.copyWith(color: c.muted)),
       const SizedBox(height: 10),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final l in DeviceLayout.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(selected: layout == l, onSelected: (_) => onLayoutChange(l), label: Text(l.label)),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 8),
       if (base.isNotEmpty) ...[
         DeviceFilterField(value: filter, onChanged: onFilterChange),
         const SizedBox(height: 8),
@@ -91,7 +100,7 @@ class DeviceTreeScreen extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(children: [
             for (final (id, label) in [
-              ('All devices', 'All (${base.length})'),
+              ('All devices', 'All'),
               ('Online', 'Online'),
               for (final n in networks.values) (n.key, n.label),
               ('Wi-Fi', 'Wi-Fi'),
@@ -120,18 +129,30 @@ class DeviceTreeScreen extends StatelessWidget {
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Note(base.isEmpty ? 'No devices found.' : 'No device matches "$filter".'),
+                    child: Note(base.isEmpty
+                        ? 'No devices found.'
+                        : later.isNotEmpty && filter.isEmpty
+                            ? 'Nothing is connected right now.'
+                            : 'No device matches "$filter".'),
                   )
                 else
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: LiveDeviceTree(
-                      devices: shown,
-                      rateOf: rate,
-                      selectedMac: selected?.mac,
-                      onSelect: onSelect,
-                      downText: picture == null ? null : '↓ ${RealtimeStats.rateText(picture.totalDownBytesPerSec)}',
-                    ),
+                    child: switch (layout) {
+                      DeviceLayout.sections => DeviceSections(devices: shown, rateOf: rate, selectedMac: selected?.mac, onSelect: onSelect, downText: down),
+                      DeviceLayout.wrapped => DeviceChipTree(devices: shown, rateOf: rate, selectedMac: selected?.mac, onSelect: onSelect, downText: down),
+                      DeviceLayout.named => DeviceNamedFirst(devices: shown, rateOf: rate, selectedMac: selected?.mac, onSelect: onSelect, downText: down),
+                      _ => LiveDeviceTree(devices: shown, rateOf: rate, selectedMac: selected?.mac, onSelect: onSelect, downText: down),
+                    },
+                  ),
+                if (later.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  InactiveDevices(devices: later, selectedMac: selected?.mac, onSelect: onSelect, forceOpen: filter.trim().isNotEmpty),
+                ],
+                if (active == null && base.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Note('Checking which devices are connected right now. Until then every device the router remembers is shown.'),
                   ),
                 if (!list.wifiKnown)
                   const Padding(
@@ -264,7 +285,7 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
     final branches = [
-      for (final (conn, label) in _branches)
+      for (final (conn, label) in deviceBranches)
         if (widget.devices.any((d) => _branchOf(d) == conn)) (conn, label, widget.devices.where((d) => _branchOf(d) == conn).toList()),
     ];
     return LayoutBuilder(builder: (context, box) {
