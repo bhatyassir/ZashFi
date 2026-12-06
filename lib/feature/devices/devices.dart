@@ -14,7 +14,14 @@ enum Connection {
   wifi5('Wi-Fi 5 GHz'),
   wifi6('Wi-Fi 6 GHz'),
   wifi('Wi-Fi'),
-  wired('Wired'),
+  /// On a cable port of its own (the router's bridge table shows one device on that port).
+  wired('Cable'),
+
+  /// Behind another router, access point or switch: several devices share its cable port.
+  viaAccessPoint('Another router or switch'),
+
+  /// Not on this router's Wi-Fi; the router cannot tell a cable from another access point.
+  cableOrAccessPoint('Cable or another router'),
   unknown('Unknown');
 
   const Connection(this.label);
@@ -75,26 +82,42 @@ class Device {
     final current = uniqueOnlineIp(devices);
     return current == null ? null : rates.firstWhereOrNull((r) => r.mac == null && r.address == current);
   }
+
+  /// Combined (download plus upload) speed when separate readings are unavailable: counted by
+  /// hardware address, so IPv4 and IPv6 traffic add up, else by this device's own address.
+  double? combinedRate(List<Device> devices, FeatureView? view) {
+    final combined = view?.combinedTraffic;
+    if (combined == null) return null;
+    final ip = uniqueOnlineIp(devices);
+    return combined[mac.toUpperCase()] ?? (ip == null ? null : combined[ip]);
+  }
 }
 
 double? matchDeviceRate(Device device, List<Device> devices, FeatureView? view) {
   final split = device.splitTraffic(devices, view);
   if (split != null) return split.downBytesPerSec + split.upBytesPerSec;
-  final ip = device.uniqueOnlineIp(devices);
-  return ip == null ? null : view?.combinedTraffic?[ip];
+  return device.combinedRate(devices, view);
 }
 
 class DeviceList {
-  const DeviceList(this.devices, this.wifiKnown, {this.accessRules, this.wifiClients = const {}});
+  const DeviceList(this.devices, this.wifiKnown,
+      {this.accessRules, this.wifiClients = const {}, this.recentMacs = const {}});
   final List<Device> devices;
   final bool wifiKnown;
   final List<AccessRule>? accessRules;
   final Map<String, Set<String>> wifiClients;
+
+  /// Hardware addresses (upper case) that answered the router in the last half minute or so,
+  /// from its neighbour table. Catches idle devices on another access point.
+  final Set<String> recentMacs;
   int get online => devices.where((d) => d.online).length;
 
-  DeviceList copyWith({List<Device>? devices, Map<String, Set<String>>? wifiClients, List<AccessRule>? accessRules}) =>
+  DeviceList copyWith(
+          {List<Device>? devices, Map<String, Set<String>>? wifiClients, List<AccessRule>? accessRules, Set<String>? recentMacs}) =>
       DeviceList(devices ?? this.devices, wifiKnown,
-          accessRules: accessRules ?? this.accessRules, wifiClients: wifiClients ?? this.wifiClients);
+          accessRules: accessRules ?? this.accessRules,
+          wifiClients: wifiClients ?? this.wifiClients,
+          recentMacs: recentMacs ?? this.recentMacs);
 }
 
 // ------------------------------------------------------------------ family tags and access rules
@@ -310,14 +333,24 @@ class DevicesParsers {
   }
 
   static DeviceList merge(JsonMap? hostHints, JsonMap? dhcpLeases, Map<String, Connection> wifiByMac, bool wifiKnown,
-      UciConfig? dhcp, UciConfig? firewall) {
+      UciConfig? dhcp, UciConfig? firewall, {Map<String, Connection>? cableByMac}) {
     final byMac = <String, _Acc>{};
     _Acc acc(String mac) => byMac.putIfAbsent(mac.toUpperCase(), _Acc.new);
 
+    // Which device each address was leased to. A Wi-Fi repeater makes the router see its own
+    // hardware address for every device behind it; the leases still name each device.
+    final leasedTo = <String, String>{};
+    for (final el in asArr(dhcpLeases?['dhcp_leases']) ?? const []) {
+      final lease = asObj(el);
+      final mac = _str(lease?['macaddr']), ip = _str(lease?['ipaddr']);
+      if (mac != null && ip != null) leasedTo[ip] = mac.toUpperCase();
+    }
+    bool ownIp(String mac, String? ip) => ip != null && (leasedTo[ip] == null || leasedTo[ip] == mac.toUpperCase());
     for (final MapEntry(key: mac, value: hint) in (hostHints ?? const {}).entries) {
       if (!_mac.hasMatch(mac)) continue;
       final h = asObj(hint);
-      final ip = _str(h?['ipv4']) ?? _str(asArr(h?['ipaddrs'])?.firstOrNull) ?? _str(asArr(h?['ip6addrs'])?.firstOrNull);
+      final v4 = [_str(h?['ipv4']), ...?asArr(h?['ipaddrs'])?.map(_str)].whereType<String>().where((ip) => ownIp(mac, ip));
+      final ip = v4.firstOrNull ?? _str(asArr(h?['ip6addrs'])?.firstOrNull);
       if (ip == null) continue;
       final a = acc(mac);
       a.ip = ip;
@@ -329,8 +362,8 @@ class DevicesParsers {
       final lease = asObj(el);
       final mac = _str(lease?['macaddr']);
       if (lease == null || mac == null || !_mac.hasMatch(mac)) continue;
-      final a = acc(mac);
       final ip = _str(lease['ipaddr']);
+      final a = acc(mac);
       if (ip != null) {
         a.ip = ip;
         a.online = true;
@@ -366,7 +399,10 @@ class DevicesParsers {
           a.name.nullIfBlank ?? a.ip.nullIfBlank ?? mac,
           a.ip,
           a.online,
-          wifiByMac[mac] ?? (!a.online ? Connection.unknown : (wifiKnown ? Connection.wired : Connection.unknown)),
+          wifiByMac[mac] ??
+              (!a.online
+                  ? Connection.unknown
+                  : (wifiKnown ? (cableByMac?[mac] ?? Connection.cableOrAccessPoint) : Connection.unknown)),
           a.fixedIp,
           a.blocked,
           reserveId: a.reserveId,
@@ -387,6 +423,30 @@ class DevicesParsers {
       return c != 0 ? c : x.$1.compareTo(y.$1);
     });
     return DeviceList([for (final e in indexed) e.$2], wifiKnown, accessRules: rules);
+  }
+
+  /// `bridge fdb show`: which cable port each hardware address was learned on. A port with
+  /// several devices leads to another router, access point or switch. Null when it cannot tell,
+  /// for example when every cable port shows up as one (older switch chips), or nothing is learned.
+  static Map<String, Connection>? cableFromBridge(String text, Set<String> wifiPorts, Set<String> wifiMacs) {
+    final byPort = <String, Set<String>>{};
+    for (final line in text.split('\n')) {
+      final parts = line.trim().split(RegExp(r'\s+'));
+      if (parts.length < 3 || parts[1] != 'dev' || !_mac.hasMatch(parts[0])) continue;
+      if (parts.contains('permanent') || parts.contains('self') || parts.contains('static')) continue;
+      final mac = parts[0].toUpperCase();
+      if ((int.parse(mac.substring(0, 2), radix: 16) & 1) == 1) continue; // group address
+      final port = parts[2];
+      if (wifiPorts.contains(port) || port.startsWith('br-')) continue;
+      byPort.putIfAbsent(port, () => {}).add(mac);
+    }
+    // Ports that carry Wi-Fi clients of this router are its own radios, not cables.
+    byPort.removeWhere((_, macs) => macs.any(wifiMacs.contains));
+    if (byPort.length < 2) return null;
+    return {
+      for (final macs in byPort.values)
+        for (final m in macs) m: macs.length > 1 ? Connection.viaAccessPoint : Connection.wired
+    };
   }
 
   /// `hostapd.<if> get_clients` reply: `{"freq": 5745, "clients": {<mac>: {...}}}`.
@@ -439,8 +499,12 @@ Future<DeviceList> loadDevices(RouterReader reader) async {
     }
     wifiKnown = !plan.wifiAbsent && plan.accessPoints == clientsByInterface.length;
   }
-  return DevicesParsers.merge(hints, leases, wifi, wifiKnown, dhcp, firewall)
-      .copyWith(wifiClients: clientsByInterface)
+  final fdb = (await reader.execFirst(RouterReader.bridgeReads))?.stdout;
+  final cable = fdb == null ? null : DevicesParsers.cableFromBridge(fdb, clientsByInterface.keys.toSet(), wifi.keys.toSet());
+  final neigh = (await reader.execFirst(RouterReader.neighbourReads))?.stdout;
+  final recent = neigh == null ? const <String>{} : {for (final n in Neighbour.parse(neigh)) if (n.recent) n.mac};
+  return DevicesParsers.merge(hints, leases, wifi, wifiKnown, dhcp, firewall, cableByMac: cable)
+      .copyWith(wifiClients: clientsByInterface, recentMacs: recent)
       .withNetworks(networks, firewall);
 }
 

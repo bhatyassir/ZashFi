@@ -140,6 +140,26 @@ class RouterReader {
     ('/bin/opkg', ['list-installed']),
     ('/bin/dmesg', ['-r']),
     SpeedLimits.check,
+    ...conntrackReads,
+    ...neighbourReads,
+    ...bridgeReads,
+  ];
+
+  /// The whole connection table; a plain file read of it stops at 4 KB.
+  static const conntrackReads = <(String, List<String>)>[
+    ('/bin/cat', ['/proc/net/nf_conntrack']),
+  ];
+
+  /// Which hardware address holds each address, and how recently it answered.
+  static const neighbourReads = <(String, List<String>)>[
+    ('/sbin/ip', ['neigh', 'show']),
+    ('/usr/sbin/ip', ['neigh', 'show']),
+  ];
+
+  /// Which network port each hardware address was last seen on.
+  static const bridgeReads = <(String, List<String>)>[
+    ('/usr/sbin/bridge', ['fdb', 'show']),
+    ('/sbin/bridge', ['fdb', 'show']),
   ];
 
   static bool isExecRead(String command, List<String> params) =>

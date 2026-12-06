@@ -25,6 +25,8 @@ enum DeviceLayout {
 /// The branches devices hang from, in the order they are drawn.
 const deviceBranches = [
   (Connection.wired, 'Cable'),
+  (Connection.cableOrAccessPoint, 'Cable or another router'),
+  (Connection.viaAccessPoint, 'Another router or switch'),
   (Connection.wifi5, '5 GHz'),
   (Connection.wifi6, '6 GHz'),
   (Connection.wifi24, '2.4 GHz'),
@@ -33,7 +35,7 @@ const deviceBranches = [
 ];
 
 /// MACs (upper case) of the devices that are really connected right now: on Wi-Fi at this moment,
-/// or with open connections through the router. The router's own list also remembers devices
+/// with open connections through the router, or answering the router right now. The router's own list also remembers devices
 /// that left hours ago, and marks them all as online. Null while live traffic is not measured
 /// yet, so nothing is hidden on a guess.
 Set<String>? activeMacs(DeviceList list, FeatureView? view) {
@@ -48,7 +50,13 @@ Set<String>? activeMacs(DeviceList list, FeatureView? view) {
     for (final r in rates ?? const []) r.address,
     ...?combined?.keys,
   };
-  final macs = {for (final r in rates ?? const []) if (r.mac != null) r.mac!.toUpperCase()};
+  final macs = {
+    for (final r in rates ?? const []) if (r.mac != null) r.mac!.toUpperCase(),
+    for (final k in combined?.keys ?? const <String>[]) k.toUpperCase(),
+    // Answered the router in the last half minute, even with no internet connection open: an
+    // idle device on another access point is still here.
+    ...list.recentMacs,
+  };
   for (final d in list.devices) {
     if (!d.online) continue;
     if (d.connection.isWifi && list.wifiClients.isEmpty) out.add(d.mac.toUpperCase());

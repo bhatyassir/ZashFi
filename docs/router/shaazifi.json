@@ -154,6 +154,21 @@
         ],
         "/sbin/fw4 check": [
           "exec"
+        ],
+        "/bin/cat /proc/net/nf_conntrack": [
+          "exec"
+        ],
+        "/sbin/ip neigh show": [
+          "exec"
+        ],
+        "/usr/sbin/ip neigh show": [
+          "exec"
+        ],
+        "/usr/sbin/bridge fdb show": [
+          "exec"
+        ],
+        "/sbin/bridge fdb show": [
+          "exec"
         ]
       },
       "cgi-io": [

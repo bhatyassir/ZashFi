@@ -56,54 +56,39 @@ extension _ReaderHelpers on RouterReader {
     return out;
   }
 
-  Future<Map<String, String>> namesByIp() async {
-    final leases = await optional('luci-rpc', 'getDHCPLeases');
-    if (leases == null) return const {};
-    final out = <String, String>{};
-    for (final el in asArr(leases['dhcp_leases']) ?? const []) {
-      final o = asObj(el);
-      final ip = contentOf(o?['ipaddr']);
-      final name = contentOf(o?['hostname']);
-      if (ip == null || name == null || name.isBlank || name == '*') continue;
-      out[ip] = name;
-    }
-    return out;
+  /// The router's neighbour table (`ip neigh show`): which hardware address holds each address
+  /// right now. Empty when the router does not allow the command.
+  Future<List<Neighbour>> neighbours() async {
+    final out = (await execFirst(RouterReader.neighbourReads))?.stdout;
+    return out == null ? const [] : Neighbour.parse(out);
   }
 
   /// Which addresses belong to which device, the router's own addresses and the home networks.
   Future<HostIndex> hostIndex() async {
-    final leaseNames = await namesByMac();
+    final leases = await optional('luci-rpc', 'getDHCPLeases');
     final hints = await optional('luci-rpc', 'getHostHints');
-    final hosts = (hints ?? const {}).entries.mapNotNull((e) {
-      final o = asObj(e.value);
-      if (o == null) return null;
-      final addrs = {
-        for (final k in ['ipaddrs', 'ip6addrs']) ...(asArr(o[k]) ?? const []).mapNotNull(contentOf)
-      };
-      if (addrs.isEmpty) return null;
-      final mac = e.key.toUpperCase();
-      final name = leaseNames[mac] ??
-          contentOf(o['name'])?.nullIfBlank ??
-          addrs.firstWhereOrNull((a) => a.contains('.')) ??
-          addrs.first;
-      return Host(mac, name, addrs);
-    });
     final dump = await optional('network.interface', 'dump');
     final own = <String>{};
     final nets = <String>[];
     for (final i in (asArr(dump?['interface']) ?? const []).mapNotNull(asObj)) {
       final name = contentOf(i['interface']) ?? '';
-      for (final k in ['ipv4-address', 'ipv6-address']) {
+      final home = !name.startsWith('wan') && name != 'loopback';
+      for (final k in ['ipv4-address', 'ipv6-address', 'ipv6-prefix-assignment']) {
         for (final a in (asArr(i[k]) ?? const []).mapNotNull(asObj)) {
           final addr = contentOf(a['address']);
           if (addr == null) continue;
-          own.add(addr.toLowerCase());
+          if (k != 'ipv6-prefix-assignment') own.add(addr.toLowerCase());
           final mask = contentOf(a['mask']);
-          if (k == 'ipv4-address' && mask != null && !name.startsWith('wan') && name != 'loopback') nets.add('$addr/$mask');
+          if (home && mask != null) nets.add('$addr/$mask');
+          // The router's own address inside a handed-out IPv6 range.
+          final local = asObj(a['local-address']);
+          final localAddr = contentOf(local?['address']);
+          if (localAddr != null) own.add(localAddr.toLowerCase());
         }
       }
     }
-    return HostIndex(hosts, own, nets);
+    return HostIndex.build(
+        hints: hints, leases: leases, neighbours: await neighbours(), routerAddresses: own, homeNets: nets);
   }
 }
 
@@ -418,8 +403,10 @@ class Features {
             ], 2612500, 162000),
             const {}), load: (r, ctx) async {
       await r.gate();
-      final text = await r.readFile('/proc/net/nf_conntrack');
-      final flows = (text == null || text.length == _rpcdProcReadLimit) ? null : Conntrack.parse(text);
+      // The file read stops at 4 KB (a dozen connections), so read it through `cat` first.
+      final full = (await r.execFirst(RouterReader.conntrackReads))?.stdout;
+      final text = full != null && full.isNotBlank ? Conntrack.completeLines(full) : await r.readFile('/proc/net/nf_conntrack');
+      final flows = (text == null || (full == null && text.length == _rpcdProcReadLimit)) ? null : Conntrack.parse(text);
       final meter = ctx.liveUsageMeter;
       if (flows != null) {
         final m = meter.sample(_nowNs(), flows, await r.hostIndex());
@@ -433,7 +420,7 @@ class Features {
       await Future<void>.delayed(const Duration(seconds: 2));
       final second = await r.optional('luci', 'getConntrackList');
       if (second == null) return FeatureMappers.bandwidthUnavailable();
-      return FeatureMappers.bandwidth(first, second, (_nowNs() - t0) / 1e9, await r.namesByIp());
+      return FeatureMappers.bandwidth(first, second, (_nowNs() - t0) / 1e9, await r.hostIndex());
     }),
 
     FeatureSpec('usage', speed, 'Usage history', 'Data used per day and device', 'usage',

@@ -1083,21 +1083,10 @@ class FeatureMappers {
   }
 
   /// A home-network IPv4 address (RFC 1918) or an IPv6 unique-local / link-local one.
-  static bool _isHomeAddress(String ip) {
-    final p = ip.split('.');
-    if (p.length == 4) {
-      final a = int.tryParse(p[0]), b = int.tryParse(p[1]);
-      if (a == null || b == null) return false;
-      return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
-    }
-    final l = ip.toLowerCase();
-    return l.startsWith('fd') || l.startsWith('fc') || l.startsWith('fe80:');
-  }
-
   /// Two readings of the router's open connections, each with its byte count for both directions
   /// (LuCI's Realtime > Connections data). The growth of each connection, summed per home device,
   /// is that device's speed. A connection first seen in [second] counts in full.
-  static FeatureView bandwidth(JsonMap first, JsonMap second, double seconds, Map<String, String> names) {
+  static FeatureView bandwidth(JsonMap first, JsonMap second, double seconds, HostIndex hosts) {
     Map<String, (String, int)>? conns(JsonMap o) {
       final entries = asArr(o['result']);
       if (entries == null) return null;
@@ -1120,22 +1109,29 @@ class FeatureMappers {
     if (before == null || after == null) return bandwidthUnavailable();
     // LuCI starts at zero even when the router has no byte counters.
     if (!before.values.any((v) => v.$2 > 0) && !after.values.any((v) => v.$2 > 0)) return bandwidthUnavailable();
+    // Counted per device: by its hardware address when the router knows it, so a device's IPv4
+    // and IPv6 connections add up; else by its address.
     final perDevice = <String, int>{};
     final connCount = <String, int>{};
+    final labels = <String, (String, String)>{}; // key -> (name, address shown)
     for (final MapEntry(:key, value: (src, bytes)) in after.entries) {
-      if (!_isHomeAddress(src)) continue;
+      if (!hosts.isDevice(src)) continue;
+      final h = hosts.host(src);
+      final id = h?.mac ?? h?.addresses.firstWhereOrNull((a) => a.contains('.')) ?? src;
+      final shown = h?.addresses.firstWhereOrNull((a) => a.contains('.')) ?? src;
+      labels.putIfAbsent(id, () => (h?.name ?? shown, shown));
       final grown = bytes - (before[key]?.$2 ?? 0);
-      connCount[src] = (connCount[src] ?? 0) + 1;
-      if (grown > 0) perDevice[src] = (perDevice[src] ?? 0) + grown;
+      connCount[id] = (connCount[id] ?? 0) + 1;
+      if (grown > 0) perDevice[id] = (perDevice[id] ?? 0) + grown;
     }
     final secs = seconds < 0.1 ? 0.1 : seconds;
-    final list = [for (final ip in connCount.keys) (ip, (perDevice[ip] ?? 0) / secs, connCount[ip] ?? 0)];
+    final list = [for (final id in connCount.keys) (id, (perDevice[id] ?? 0) / secs, connCount[id] ?? 0)];
     _stableSortDesc(list, (t) => t.$2);
     final rows = [
-      for (final (ip, rate, n) in list)
-        ViewRow(names[ip] ?? ip,
+      for (final (id, rate, n) in list)
+        ViewRow(labels[id]!.$1,
             value: RealtimeStats.rateText(rate),
-            sub: [if (names[ip] != null) ip, n == 1 ? '1 connection' : '$n connections'].join(' · '),
+            sub: [if (labels[id]!.$1 != labels[id]!.$2) labels[id]!.$2, n == 1 ? '1 connection' : '$n connections'].join(' · '),
             mono: true)
     ];
     final busy = rows.where((r) => r.value != RealtimeStats.rateText(0)).length;
@@ -1143,7 +1139,8 @@ class FeatureMappers {
       summary: 'Combined speed of each device. Separate download and upload readings are unavailable.',
       pill: ViewPill(busy == 1 ? '1 busy' : '$busy busy', busy > 0 ? PillTone.ok : PillTone.off),
       sections: [ViewSection('Devices now', rows, emptyText: 'No device has an open internet connection right now.')],
-      combinedTraffic: {for (final ip in connCount.keys) ip: (perDevice[ip] ?? 0) / secs},
+      // Keyed by hardware address (upper case) when known, else by IPv4 or IPv6 address.
+      combinedTraffic: {for (final id in connCount.keys) id: (perDevice[id] ?? 0) / secs},
     );
   }
 

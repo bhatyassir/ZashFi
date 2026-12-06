@@ -29,6 +29,12 @@ covers everything the app uses. Install this file only if:
   power and country lists (`iwinfo scan/freqlist/txpowerlist/countrylist`, as LuCI's Wi-Fi page),
   interfaces and ports (`luci-rpc getNetworkDevices`), live traffic (`luci getRealtimeStats`),
   WireGuard peers (`luci.wireguard getWgInstances`) and the kernel log (`/bin/dmesg -r`).
+- **Devices and live traffic (read only):** the whole connection table through
+  `/bin/cat /proc/net/nf_conntrack` (a plain file read of it stops at 4 KB, about a dozen
+  connections), the neighbour table (`ip neigh show`: which device holds each IPv4 and IPv6
+  address, and which answered recently) and the bridge table (`bridge fdb show`: which cable port
+  each device is on, so devices behind a second router or access point can be told apart).
+  `bridge` comes with the `ip-bridge` package; without it the app says "Cable or another router".
 - **Change (named settings only, always with the router's automatic undo):** device fixed
   addresses and names; firewall block, parental, port-forward and DMZ rules; guest Wi-Fi on/off
   and the main Wi-Fi name and password; UPnP, DDNS, Smart Queue, media sharing, adblock, banIP

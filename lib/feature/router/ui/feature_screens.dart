@@ -363,6 +363,8 @@ Widget _usageListTitle(int size) => Row(mainAxisAlignment: MainAxisAlignment.spa
       Pill(size == 1 ? '1 device' : '$size devices', tone: PillTone.off),
     ]);
 
+final _macKey = RegExp(r'^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$');
+
 List<Widget> bandwidthPage(BuildContext context, FeatureView view, List<Device> devices, ValueChanged<String>? onDevice) {
   final c = SfTheme.of(context);
   final out = <Widget>[const PageHeading('Who is using the internet', subtitle: 'See how much bandwidth each device is using.')];
@@ -414,11 +416,14 @@ List<Widget> bandwidthPage(BuildContext context, FeatureView view, List<Device> 
       for (final (i, e) in entries.indexed) ...[
         if (i > 0) const SfDivider(),
         Builder(builder: (context) {
-          final device = devices.singleWhereOrNull((d) => d.uniqueOnlineIp(devices) == e.key);
+          // Keyed by hardware address when the router knows it, else by address.
+          final device = devices.firstWhereOrNull((d) => d.mac.toUpperCase() == e.key.toUpperCase()) ??
+              devices.singleWhereOrNull((d) => d.uniqueOnlineIp(devices) == e.key);
           final mapped = rows.getOrNull(i);
+          final address = device?.ip.nullIfBlank ?? (_macKey.hasMatch(e.key) ? null : e.key);
           return SfListRow(
             title: device?.name ?? mapped?.label ?? e.key,
-            subtitle: [device?.connection.label, e.key].whereType<String>().join(' · '),
+            subtitle: [device?.connection.label, address ?? mapped?.sub].whereType<String>().join(' · '),
             icon: SfIcons.devices,
             hue: SfHue.orange,
             trailing: Text(RealtimeStats.rateText(e.value), style: SfText.mono.copyWith(color: c.ink)),
