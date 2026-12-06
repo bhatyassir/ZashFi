@@ -405,7 +405,7 @@ class Features {
 
     // The Home speed card opens this. Credit: LuCI's Realtime > Connections page (luci-mod-status).
     FeatureSpec('bandwidth', speed, 'Who is using the internet', 'Live download and upload of each device', null,
-        liveRefresh: const Duration(seconds: 2),
+        liveRefresh: const Duration(seconds: 1),
         demo: FeatureMappers.liveUsage(
             const Usage([
               DeviceRate(name: 'Smart TV', mac: null, address: '192.168.1.20', downBytesPerSec: 2275000, upBytesPerSec: 41000, connections: 4,
@@ -551,5 +551,4 @@ class Features {
   ];
 }
 
-final _clock = Stopwatch()..start();
-int _nowNs() => _clock.elapsedMicroseconds * 1000;
+int _nowNs() => trafficClockNs();

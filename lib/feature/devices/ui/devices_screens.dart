@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide FormField;
@@ -619,15 +620,41 @@ class _DeviceTraffic extends StatefulWidget {
 }
 
 class _DeviceTrafficState extends State<_DeviceTraffic> {
-  int minutes = 1;
+  /// Demo mode: a reading every second, the same pace as a real router.
   late List<TrafficSample> _demo = _demoSamples(widget.device);
+  Timer? _demoTimer;
+
+  /// Demo mode: the device's sample speed, so the chart agrees with the tree above it.
+  (double, double)? _demoBase;
+
+  @override
+  void initState() {
+    super.initState();
+    _startDemo();
+  }
+
+  void _startDemo() {
+    _demoTimer?.cancel();
+    if (!widget.demo) return;
+    _demoTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _demo = [..._demo.skip(_demo.length > 90 ? 1 : 0), _demoSample(widget.device, trafficClockNs(), _demoBase)]);
+    });
+  }
+
+  @override
+  void dispose() {
+    _demoTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(_DeviceTraffic old) {
     super.didUpdateWidget(old);
-    if (old.device.mac != widget.device.mac) {
-      minutes = 1;
+    if (old.device.mac != widget.device.mac || old.demo != widget.demo) {
+      _demoBase = null;
       _demo = _demoSamples(widget.device);
+      _startDemo();
     }
   }
 
@@ -648,6 +675,10 @@ class _DeviceTrafficState extends State<_DeviceTraffic> {
     final picture = trafficView?.bandwidth;
     final uniqueIp = device.uniqueOnlineIp(devices);
     final current = device.splitTraffic(devices, trafficView);
+    if (demo && _demoBase == null && current != null && current.downBytesPerSec > 0) {
+      _demoBase = (current.downBytesPerSec, current.upBytesPerSec);
+      _demo = _demoSamples(device, _demoBase);
+    }
     final combined = uniqueIp == null ? null : trafficView?.combinedTraffic?[uniqueIp];
     final samples = demo ? _demo : (current == null ? const <TrafficSample>[] : picture?.timedHistory[current.id] ?? const []);
     final last = samples.isEmpty ? null : samples.last;
@@ -665,18 +696,18 @@ class _DeviceTrafficState extends State<_DeviceTraffic> {
     return SfCard(spacing: 12, children: [
       Row(children: [
         const Expanded(child: SectionTitle('Device traffic')),
-        if (download != null && upload != null) HistoryRange(minutes: minutes, onRange: (m) => setState(() => minutes = m)),
+        if (download != null && upload != null) const _LiveTag(),
       ]),
       if (download != null && upload != null) ...[
         Row(children: [
-          Expanded(child: TrafficReading('↓ Download', RealtimeStats.rateText(download), c.accent)),
+          Expanded(child: LiveTrafficReading('↓ Download', download, c.accent)),
           const SizedBox(width: 12),
-          Expanded(child: TrafficReading('↑ Upload', RealtimeStats.rateText(upload), c.warn)),
+          Expanded(child: LiveTrafficReading('↑ Upload', upload, c.warn)),
         ]),
         if (samples.length >= 2) ...[
-          TrafficChart(samples: samples, minutes: minutes),
+          LiveTrafficChart(samples: samples),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(minutes == 1 ? '60 sec ago' : '5 min ago', style: SfText.mono.copyWith(color: c.muted)),
+            Text('60 sec ago', style: SfText.mono.copyWith(color: c.muted)),
             Text('Now', style: SfText.mono.copyWith(color: c.muted)),
           ]),
         ] else
@@ -708,16 +739,53 @@ class _DeviceTrafficState extends State<_DeviceTraffic> {
   }
 }
 
-List<TrafficSample> _demoSamples(Device device) {
+TrafficSample _demoSample(Device device, int timeNs, [(double, double)? base]) {
   final tail = device.mac.length >= 2 ? device.mac.substring(device.mac.length - 2) : '0';
-  final scale = (int.tryParse(tail, radix: 16) ?? 0) * 2000.0;
-  return [
-    for (var i = 0; i <= 150; i++)
-      (() {
-        final down = device.online ? scale * (1.0 + 0.24 * math.sin(i / 3.5) + 0.22 * math.sin(i / 9.0)) : 0.0;
-        return TrafficSample(i * 2000000000, down, down * 0.24);
-      })(),
-  ];
+  final (down0, up0) = base ?? ((int.tryParse(tail, radix: 16) ?? 0) * 2000.0, (int.tryParse(tail, radix: 16) ?? 0) * 480.0);
+  final i = timeNs / 1e9;
+  final wave = 1.0 + 0.24 * math.sin(i / 3.5) + 0.22 * math.sin(i / 9.0) + 0.12 * math.sin(i * 1.7);
+  final on = device.online && !device.blocked;
+  return TrafficSample(timeNs, on ? down0 * wave : 0.0, on ? up0 * (1.0 + 0.3 * math.sin(i / 5) + 0.15 * math.sin(i * 1.3)) : 0.0);
+}
+
+/// The last 75 seconds of made-up readings, one a second, ending now.
+List<TrafficSample> _demoSamples(Device device, [(double, double)? base]) {
+  final now = trafficClockNs();
+  return [for (var k = 75; k >= 0; k--) _demoSample(device, now - k * 1000000000, base)];
+}
+
+/// "Live" with a softly pulsing dot, so it is clear the numbers are moving on their own.
+class _LiveTag extends StatefulWidget {
+  const _LiveTag();
+  @override
+  State<_LiveTag> createState() => _LiveTagState();
+}
+
+class _LiveTagState extends State<_LiveTag> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SfTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        FadeTransition(
+          opacity: Tween(begin: 0.35, end: 1.0).animate(_pulse),
+          child: Container(width: 7, height: 7, decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle)),
+        ),
+        const SizedBox(width: 6),
+        Text('Live · every second', style: TextStyle(fontFamily: sfBodyFont, fontSize: 12, fontWeight: FontWeight.w600, color: c.accent)),
+      ]),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

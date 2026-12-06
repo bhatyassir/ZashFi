@@ -249,6 +249,11 @@ class BandwidthMeter {
   }
 }
 
+final _trafficClock = Stopwatch()..start();
+
+/// The clock every [TrafficSample.timeNs] is read from, so live charts can place "now".
+int trafficClockNs() => _trafficClock.elapsedMicroseconds * 1000;
+
 /// One measured point: when, and the (down, up) rates in bytes per second.
 class TrafficSample {
   const TrafficSample(this.timeNs, this.downBytesPerSec, this.upBytesPerSec);

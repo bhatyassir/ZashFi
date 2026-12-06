@@ -142,7 +142,7 @@ List<(Connection, String, List<Device>)> _byBranch(List<Device> devices) => [
         if (devices.any((d) => d.connection == conn)) (conn, label, devices.where((d) => d.connection == conn).toList()),
     ];
 
-/// A rounded box with a 2px border, the shape every device and node shares.
+/// A rounded box with a hairline border, the shape every device and node shares.
 class _Box extends StatelessWidget {
   const _Box({required this.child, required this.border, this.fill, this.onTap, this.semantics, this.padding = const EdgeInsets.all(8)});
   final Widget child;
@@ -157,7 +157,7 @@ class _Box extends StatelessWidget {
         label: semantics,
         child: Material(
           color: fill ?? SfTheme.of(context).surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: border, width: 2)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: border, width: 1)),
           child: InkWell(borderRadius: BorderRadius.circular(10), onTap: onTap, child: Padding(padding: padding, child: child)),
         ),
       );
@@ -186,7 +186,7 @@ class _Tile extends StatelessWidget {
     return Opacity(
       opacity: faded && !chosen ? 0.6 : 1,
       child: _Box(
-        border: chosen ? c.accent : (named ? c.muted.withValues(alpha: 0.45) : c.line),
+        border: chosen ? c.accent : (c.line),
         fill: chosen ? c.accent : null,
         onTap: onTap,
         semantics: '$title, $sub',
@@ -220,7 +220,7 @@ class _Chip extends StatelessWidget {
       label: semantics ?? text,
       child: Material(
         color: chosen ? c.accent : (named ? c.surface : c.sunk),
-        shape: StadiumBorder(side: BorderSide(color: chosen ? c.accent : (named ? c.muted.withValues(alpha: 0.45) : c.line), width: 1.5)),
+        shape: StadiumBorder(side: BorderSide(color: chosen ? c.accent : (c.line), width: 1)),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: onTap,
@@ -282,7 +282,7 @@ class _Ribbon extends StatelessWidget {
     final c = SfTheme.of(context);
     Widget node(String t, Color border, [String? sub]) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: border, width: 2)),
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: border, width: 1)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(t, style: _titleStyle(c.ink)),
             if (sub != null) ...[const SizedBox(width: 6), Text(sub, style: _subStyle(c.muted))],
@@ -292,9 +292,9 @@ class _Ribbon extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(children: [
-        node('Internet', c.bad, downText),
+        node('Internet', c.line, downText),
         edge(),
-        node('ZashFi router', c.ink),
+        node('ZashFi router', c.line),
         for (final e in extra) ...[edge(), e],
       ]),
     );
@@ -407,7 +407,7 @@ class _DeviceChipTreeState extends State<DeviceChipTree> with _UsesMakers {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.accent, width: 2)),
+                  decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.line, width: 1)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(title, style: _titleStyle(c.ink)),
                     const SizedBox(width: 6),
@@ -481,7 +481,7 @@ class _DeviceNamedFirstState extends State<DeviceNamedFirst> with _UsesMakers {
             Container(
               margin: const EdgeInsets.only(right: 4),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.accent, width: 2)),
+              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.line, width: 1)),
               child: Text('$name ${devices.length}', style: _titleStyle(c.ink, 12)),
             ),
         ]),

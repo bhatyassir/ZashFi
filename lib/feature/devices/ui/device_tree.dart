@@ -309,7 +309,7 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
               label: semantics,
               child: Material(
                 color: fill ?? c.surface,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: border, width: 2)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: border, width: 1)),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(10),
                   onTap: onTap,
@@ -331,12 +331,12 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
               ),
             ),
           );
-      children.add(node(cx, internetY, 130, internetH, 'Internet', widget.downText, c.bad));
-      children.add(node(cx, routerY, 140, routerH, 'ZashFi router', null, c.ink));
+      children.add(node(cx, internetY, 130, internetH, 'Internet', widget.downText, c.line));
+      children.add(node(cx, routerY, 140, routerH, 'ZashFi router', null, c.line));
       for (var i = 0; i < n; i++) {
         final (_, label, devices) = branches[i];
         final bx = colW * (i + 0.5);
-        children.add(node(bx, branchY, math.min(boxW, 110), branchH, label, null, c.accent));
+        children.add(node(bx, branchY, math.min(boxW, 110), branchH, label, null, c.line, fill: c.sunk));
         final named = devices.where((d) => d.hasName).toList();
         final unnamed = devices.where((d) => !d.hasName).toList()
           ..sort((a, b) => (a.onlyLinkLocal ? 1 : 0).compareTo(b.onlyLinkLocal ? 1 : 0));
@@ -358,7 +358,7 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
           final title = deviceLabel(d.name, d.ip, d.mac, _makers);
           lines.add(_Branch(d.mac, chosen, Offset(cx, internetY + internetH), Offset(bx, branchY + branchH), Offset(bx, y), cx, routerY, routerH, bx, branchY));
           children.add(node(bx, y, boxW, deviceH, title, state,
-              chosen ? c.accent : d.blocked ? c.warn : d.online ? c.muted.withValues(alpha: 0.45) : c.line,
+              chosen ? c.accent : d.blocked ? c.warn : c.line,
               fill: chosen ? c.accent : null,
               ink: chosen ? c.accentInk : (d.hasName ? null : c.muted),
               faded: !d.online && !chosen,
@@ -393,7 +393,7 @@ class _LiveDeviceTreeState extends State<LiveDeviceTree> with SingleTickerProvid
                   phase: _phase,
                   speed: rates,
                   frame: _frame,
-                  line: c.muted.withValues(alpha: 0.4),
+                  line: c.muted.withValues(alpha: 0.28),
                   accent: c.accent,
                   moving: _ticker.isActive,
                 ),
@@ -444,11 +444,11 @@ class _FlowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final plain = Paint()
       ..color = line
-      ..strokeWidth = 2
+      ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
     final bold = Paint()
       ..color = accent
-      ..strokeWidth = 3
+      ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
     for (final b in branches.where((b) => !b.chosen)) {
       canvas.drawPath(b.path, plain);

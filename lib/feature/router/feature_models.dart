@@ -334,7 +334,12 @@ class LoadHolder<T> {
     return next;
   }
 
+  final Stopwatch _sinceRead = Stopwatch();
+
   Future<void> _readOnce() async {
+    _sinceRead
+      ..reset()
+      ..start();
     final demo = _demo;
     if (demo != null) {
       state.value = DemoData(demo);
@@ -357,8 +362,12 @@ class LoadHolder<T> {
     await reload();
     if (refresh <= Duration.zero || _demo != null) return;
     while (!token.isCancelled && (state.value is Loaded || state.value is Unreachable)) {
-      await Future<void>.delayed(refresh);
+      // Count the period from when the last read started, so a slow read does not stretch it.
+      final wait = refresh - _sinceRead.elapsed;
+      await Future<void>.delayed(wait < const Duration(milliseconds: 100) ? const Duration(milliseconds: 100) : wait);
       if (token.isCancelled) return;
+      // Two visible widgets can poll the same holder (the Devices tree and its desk): read once per period.
+      if (_sinceRead.elapsed < refresh * 0.75) continue;
       await reload();
     }
   }
