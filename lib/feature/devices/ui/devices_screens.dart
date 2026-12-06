@@ -38,6 +38,9 @@ enum DeviceSort {
 
 extension ConnectionWifi on Connection {
   bool get isWifi => this == Connection.wifi || this == Connection.wifi24 || this == Connection.wifi5 || this == Connection.wifi6;
+
+  /// Reaches the router through a cable port: its own cable, or another router or switch.
+  bool get isCable => this == Connection.wired || this == Connection.viaAccessPoint || this == Connection.cableOrAccessPoint;
 }
 
 /// Devices matching the search text and the kind chip ('All devices', 'Online', 'Wi-Fi', 'Wired' or a network key).
@@ -47,7 +50,7 @@ List<Device> filterDevices(List<Device> base, String filter, String kind) {
     final kindOk = switch (kind) {
       'Online' => device.online,
       'Wi-Fi' => device.connection.isWifi,
-      'Wired' => device.connection == Connection.wired,
+      'Wired' => device.connection.isCable,
       'All devices' => true,
       _ => device.network?.key == kind || base.every((it) => it.network?.key != kind),
     };
@@ -182,7 +185,7 @@ class DevicesScreen extends StatelessWidget {
                     title: d.name,
                     subtitle: [if (d.ip != d.name) d.ip, d.connection.label].where((s) => s.trim().isNotEmpty).join(' · '),
                     icon: DeviceKind.guess(d.name, null).icon,
-                    hue: d.connection == Connection.wired ? SfHue.violet : SfHue.blue,
+                    hue: d.connection.isCable ? SfHue.violet : SfHue.blue,
                     onTap: () => onOpenDevice(d),
                     trailing: DeviceRateText(device: d, devices: base, view: liveTraffic),
                   ),
@@ -230,8 +233,7 @@ class DeviceRateText extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SfTheme.of(context);
     final split = device.splitTraffic(devices, view);
-    final ip = device.uniqueOnlineIp(devices);
-    final combined = ip == null ? null : view?.combinedTraffic?[ip];
+    final combined = device.combinedRate(devices, view);
     final children = !device.online
         ? [Text('Offline', style: SfText.sub.copyWith(color: c.muted))]
         : split != null
@@ -673,13 +675,12 @@ class _DeviceTrafficState extends State<_DeviceTraffic> {
     final usageView = loadedValue(usageState);
     final trafficView = loadedValue(trafficState);
     final picture = trafficView?.bandwidth;
-    final uniqueIp = device.uniqueOnlineIp(devices);
     final current = device.splitTraffic(devices, trafficView);
     if (demo && _demoBase == null && current != null && current.downBytesPerSec > 0) {
       _demoBase = (current.downBytesPerSec, current.upBytesPerSec);
       _demo = _demoSamples(device, _demoBase);
     }
-    final combined = uniqueIp == null ? null : trafficView?.combinedTraffic?[uniqueIp];
+    final combined = device.combinedRate(devices, trafficView);
     final samples = demo ? _demo : (current == null ? const <TrafficSample>[] : picture?.timedHistory[current.id] ?? const []);
     final last = samples.isEmpty ? null : samples.last;
     final download = demo ? last?.downBytesPerSec : current?.downBytesPerSec;

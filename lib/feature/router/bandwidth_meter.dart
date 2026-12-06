@@ -38,6 +38,13 @@ class Conntrack {
   static final _source = RegExp(r'\bsrc=\S+');
   static final _fields = RegExp(r'(\w+)=(\S+)');
 
+  /// [text] without a last line that was cut off part way.
+  static String completeLines(String text) {
+    if (text.endsWith('\n')) return text;
+    final cut = text.lastIndexOf('\n');
+    return cut < 0 ? '' : text.substring(0, cut + 1);
+  }
+
   /// Null means there is no trustworthy set of directional counters in this reading.
   static List<ConntrackFlow>? parse(String text) {
     final flows = <ConntrackFlow>[];
@@ -84,8 +91,37 @@ class Conntrack {
 
 class Host {
   const Host(this.mac, this.name, this.addresses);
-  final String mac, name;
+
+  /// Null when the hardware address is not this device's own, for example when a Wi-Fi repeater
+  /// shows all the devices behind it with its own address.
+  final String? mac;
+  final String name;
   final Set<String> addresses;
+}
+
+/// One line of `ip neigh show`: an address the router has talked to, its hardware address and
+/// how recently it answered.
+class Neighbour {
+  const Neighbour(this.address, this.mac, this.state);
+  final String address, mac, state;
+
+  /// Answered within the last half minute or so (REACHABLE), or is being checked again now.
+  bool get recent => const {'REACHABLE', 'DELAY', 'PROBE'}.contains(state);
+
+  static final _mac = RegExp(r'^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$');
+
+  static List<Neighbour> parse(String text) {
+    final out = <Neighbour>[];
+    for (final line in text.split('\n')) {
+      final parts = line.trim().split(RegExp(r'\s+'));
+      final at = parts.indexOf('lladdr');
+      if (parts.length < 3 || at < 1 || at + 1 >= parts.length) continue;
+      final mac = parts[at + 1];
+      if (!_mac.hasMatch(mac) || mac == '00:00:00:00:00:00') continue;
+      out.add(Neighbour(parts[0].toLowerCase(), mac.toUpperCase(), parts.last.toUpperCase()));
+    }
+    return out;
+  }
 }
 
 /// Which addresses are devices at home, and their names (from host hints and DHCP leases).
@@ -101,11 +137,88 @@ class HostIndex {
   /// The router's own addresses (all interfaces): its own traffic is not a device's.
   final Set<String> routerAddresses;
 
-  /// Home networks as "a.b.c.d/n" (IPv4).
+  /// Home networks as "address/prefix length", IPv4 ("192.168.1.1/24") and IPv6 ("2401:db8:1::/64").
   final List<String> homeNets;
   final Map<String, Host> _byAddress;
 
   Host? host(String address) => _byAddress[address.toLowerCase()];
+
+  /// Builds the index. Leases win over host hints for IPv4: a Wi-Fi repeater makes the router see
+  /// its own hardware address for every device behind it, but each device's lease keeps its own.
+  /// When several leases share one hardware address, each address becomes its own device.
+  /// [neighbours] add the IPv6 addresses the host hints left out.
+  static HostIndex build({
+    required JsonMap? hints,
+    required JsonMap? leases,
+    required List<Neighbour> neighbours,
+    required Set<String> routerAddresses,
+    required List<String> homeNets,
+  }) {
+    final names = <String, String>{}; // mac -> lease name
+    final leaseMacByIp = <String, String>{};
+    final leaseNameByIp = <String, String>{};
+    final ipsByLeaseMac = <String, Set<String>>{};
+    for (final el in asArr(leases?['dhcp_leases']) ?? const []) {
+      final o = asObj(el);
+      final mac = contentOf(o?['macaddr'])?.toUpperCase();
+      final ip = contentOf(o?['ipaddr'])?.toLowerCase();
+      final name = contentOf(o?['hostname']);
+      if (mac == null || !Neighbour._mac.hasMatch(mac)) continue;
+      final hasName = name != null && name.isNotBlank && name != '*';
+      if (hasName) names[mac] = name;
+      if (ip == null || ip.isEmpty) continue;
+      leaseMacByIp[ip] = mac;
+      if (hasName) leaseNameByIp[ip] = name;
+      ipsByLeaseMac.putIfAbsent(mac, () => {}).add(ip);
+    }
+    final shared = {for (final e in ipsByLeaseMac.entries) if (e.value.where((a) => a.contains('.')).length > 1) e.key};
+
+    final addrs = <String, Set<String>>{}; // mac -> addresses
+    final hintNames = <String, String>{};
+    final owner = <String, String>{}; // address -> mac
+    void put(String mac, String address) {
+      final a = address.toLowerCase();
+      final before = owner[a];
+      if (before != null) addrs[before]?.remove(a);
+      owner[a] = mac;
+      addrs.putIfAbsent(mac, () => {}).add(a);
+    }
+
+    for (final e in (hints ?? const {}).entries) {
+      final o = asObj(e.value);
+      final mac = e.key.toUpperCase();
+      if (o == null || !Neighbour._mac.hasMatch(mac)) continue;
+      final name = contentOf(o['name'])?.nullIfBlank;
+      if (name != null) hintNames[mac] = name;
+      for (final k in ['ipaddrs', 'ip6addrs']) {
+        for (final a in (asArr(o[k]) ?? const []).mapNotNull(contentOf)) {
+          if (!owner.containsKey(a.toLowerCase())) put(mac, a);
+        }
+      }
+    }
+    for (final n in neighbours) {
+      if (!owner.containsKey(n.address) && !n.address.startsWith('fe80:')) put(n.mac, n.address);
+    }
+    // Leases last: they name the device that really holds each IPv4 address.
+    final alone = <Host>[];
+    for (final MapEntry(key: ip, value: mac) in leaseMacByIp.entries) {
+      if (shared.contains(mac) && ip.contains('.')) {
+        final before = owner.remove(ip);
+        if (before != null) addrs[before]?.remove(ip);
+        alone.add(Host(null, leaseNameByIp[ip] ?? ip, {ip}));
+      } else {
+        put(mac, ip);
+      }
+    }
+
+    final hosts = <Host>[
+      for (final MapEntry(key: mac, value: set) in addrs.entries)
+        if (set.isNotEmpty)
+          Host(mac, names[mac] ?? hintNames[mac] ?? set.firstWhereOrNull((a) => a.contains('.')) ?? set.first, set),
+      ...alone,
+    ];
+    return HostIndex(hosts, routerAddresses, homeNets);
+  }
 
   static int? _ipv4(String a) {
     final p = a.split('.');
@@ -119,9 +232,31 @@ class HostIndex {
     return v;
   }
 
+  static List<int>? _ipv6(String a) {
+    if (!a.contains(':')) return null;
+    try {
+      return Uri.parseIPv6Address(a.split('%').first);
+    } on FormatException {
+      return null;
+    }
+  }
+
   static bool _inNet(String address, String net) {
     final parts = net.split('/');
     final base = parts[0];
+    final a6 = _ipv6(address), b6 = _ipv6(base);
+    if (a6 != null || b6 != null) {
+      if (a6 == null || b6 == null) return false;
+      final bits = parts.length > 1 ? (int.tryParse(parts[1]) ?? 128) : 128;
+      if (bits < 1 || bits > 128) return false;
+      for (var i = 0; i < 16; i++) {
+        final keep = (bits - i * 8).clamp(0, 8);
+        if (keep == 0) break;
+        final mask = (0xFF << (8 - keep)) & 0xFF;
+        if ((a6[i] & mask) != (b6[i] & mask)) return false;
+      }
+      return true;
+    }
     final bits = parts.length > 1 ? (int.tryParse(parts[1]) ?? 32) : 32;
     final a = _ipv4(address), b = _ipv4(base);
     if (a == null || b == null || bits < 0 || bits > 32) return false;
@@ -129,7 +264,8 @@ class HostIndex {
     return (a & mask) == (b & mask);
   }
 
-  /// A device at home (not the router itself, not a link-local address).
+  /// A device at home (not the router itself, not a link-local address). Includes IPv6 addresses
+  /// in the home's own IPv6 range, which most Indian ISPs (Jio, Airtel) hand out to every device.
   bool isDevice(String address) {
     final a = address.toLowerCase();
     if (routerAddresses.contains(a) || a.startsWith('fe80:')) return false;
@@ -213,7 +349,7 @@ class BandwidthMeter {
         continue;
       }
       final h = hosts.host(device);
-      final key = h?.mac ?? device;
+      final key = h?.mac ?? h?.addresses.firstWhereOrNull((a) => a.contains('.')) ?? device;
       final a = acc.putIfAbsent(key, () => _Acc(h?.name ?? device, h?.mac, device));
       if (device.contains('.') && !a.address.contains('.')) a.address = device;
       a.down += down;
