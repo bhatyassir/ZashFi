@@ -77,11 +77,26 @@ object WifiExtras {
             val mode = s.opt("macfilter")?.takeIf { it.isNotBlank() }
             val entries = s.list("maclist")
             val modeRows = if (mode != null || entries.isNotEmpty()) {
-                listOf(ViewRow("macfilter", mode ?: "disabled", sub = s.id))
+                listOf(
+                    ViewRow(
+                        label = "macfilter",
+                        value = mode ?: "disabled",
+                        sub = s.id,
+                        extra = RowAction("Turn off") { setMacFilter(s.id, "disabled", "", wifi) }
+                    )
+                )
             } else {
                 emptyList()
             }
-            modeRows + entries.map { ViewRow("maclist", it, sub = s.id, mono = true) }
+            modeRows + entries.map { mac ->
+                ViewRow(
+                    label = "maclist",
+                    value = mac,
+                    sub = s.id,
+                    mono = true,
+                    extra = RowAction("Remove") { removeMacFilterEntry(wifi, s.id, mac) }
+                )
+            }
         }
 
         val apRows = ifaces.filter { s ->
@@ -110,7 +125,7 @@ object WifiExtras {
                 ViewSection("Client isolation", apRows, emptyText = "No access point reports a client-isolation setting."),
                 ViewSection("Guest VLAN", guestRows, emptyText = "No guest network has a VLAN or guest network binding.")
             ),
-            note = "Read-only here: use LuCI or the Wi-Fi screens to change these settings."
+            note = "Use the forms below or row actions to change these settings; all changes use the router's undo timer."
         )
     }
 
@@ -141,16 +156,45 @@ object WifiExtras {
         )
     }
 
-    /** Writes exactly `macfilter` and `maclist`; no other wireless option is touched. */
-    fun setMacFilter(sectionId: String, mode: String, macs: String): PlanResult {
+    private fun disableMacFilterOps(sectionId: String, section: UciSection?): List<UciOp> =
+        if (section == null) {
+            listOf(
+                UciOp.DeleteOption("wireless", sectionId, "macfilter"),
+                UciOp.DeleteOption("wireless", sectionId, "maclist")
+            )
+        } else {
+            buildList {
+                if (section.opt("macfilter") != null) add(UciOp.DeleteOption("wireless", sectionId, "macfilter"))
+                if (section.list("maclist").isNotEmpty()) add(UciOp.DeleteOption("wireless", sectionId, "maclist"))
+            }
+        }
+
+    /**
+     * Writes `macfilter` and `maclist` for `allow`/`deny`, or deletes both options when
+     * `mode` is `"disabled"` (OpenWrt `wifi-scripts` rejects `macfilter='disabled'`).
+     */
+    fun setMacFilter(sectionId: String, mode: String, macs: String, wifi: UciConfig? = null): PlanResult {
         if (!SECTION_ID.matches(sectionId)) return invalid("That Wi-Fi section name is not valid.")
         if (mode !in MODES) return invalid("MAC filtering must be disabled, allow or deny.")
-        val entries = macs.split(MAC_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        if (mode == "disabled") {
+            val section = wifi?.byId(sectionId)
+            val ops = disableMacFilterOps(sectionId, section)
+            if (ops.isEmpty()) return invalid("MAC filtering is already turned off for $sectionId.")
+            return PlanResult.Ready(
+                ChangePlan(
+                    title = "Turn off MAC filtering?",
+                    lines = listOf(ChangeLine("MAC filtering", section?.opt("macfilter") ?: "Active", "Off")),
+                    ops = ops,
+                    note = FILTER_NOTE
+                )
+            )
+        }
+        val entries = macs.split(MAC_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (entries.size > MAX_MAC_ENTRIES) return invalid("At most $MAX_MAC_ENTRIES MAC addresses can be listed.")
         if (entries.any { !MAC.matches(it) }) {
             return invalid("Enter MAC addresses like AA:BB:CC:DD:EE:FF, separated by commas or spaces.")
         }
-        if (entries.isEmpty() && mode != "disabled") {
+        if (entries.isEmpty()) {
             return invalid("Add at least one MAC address, or choose disabled.")
         }
         return ready(
@@ -165,6 +209,32 @@ object WifiExtras {
                 sectionId,
                 mapOf("macfilter" to mode, "maclist" to entries)
             ),
+            note = FILTER_NOTE
+        )
+    }
+
+    /** Removes one MAC from `maclist`, or turns off MAC filtering when removing the last entry. */
+    fun removeMacFilterEntry(wifi: UciConfig, sectionId: String, mac: String): PlanResult {
+        if (!SECTION_ID.matches(sectionId)) return invalid("That Wi-Fi section name is not valid.")
+        val section = wifi.byId(sectionId) ?: return invalid("That Wi-Fi section could not be found.")
+        val current = section.list("maclist")
+        val remaining = current.filterNot { it.equals(mac.trim(), ignoreCase = true) }
+        if (remaining.size == current.size) return invalid("$mac is not in the MAC filter list.")
+        if (remaining.isEmpty()) {
+            val ops = disableMacFilterOps(sectionId, section)
+            return PlanResult.Ready(
+                ChangePlan(
+                    title = "Remove $mac and turn off MAC filtering?",
+                    lines = listOf(ChangeLine("MAC filtering", section.opt("macfilter") ?: "Active", "Off")),
+                    ops = ops,
+                    note = FILTER_NOTE
+                )
+            )
+        }
+        return ready(
+            title = "Remove $mac from MAC filter?",
+            line = ChangeLine("MAC list", "${current.size} addresses", "${remaining.size} addresses"),
+            op = UciOp.Set("wireless", sectionId, mapOf("maclist" to remaining)),
             note = FILTER_NOTE
         )
     }

@@ -81,7 +81,10 @@ class WifiExtrasTest {
         assertTrue(view.sections.all { it.form == null && it.moreForms.isEmpty() })
         assertTrue(view.forms.isEmpty())
         assertTrue(view.sections.all { section ->
-            section.rows.all { row -> row.toggle == null && row.onToggle == null && row.extra == null }
+            section.rows.all { row -> row.toggle == null && row.onToggle == null }
+        })
+        assertTrue(view.sections.filter { it.heading != "MAC filtering" }.all { section ->
+            section.rows.all { row -> row.extra == null }
         })
     }
 
@@ -192,8 +195,84 @@ class WifiExtrasTest {
 
         val cleared = plan(WifiExtras.setMacFilter("guest_radio0", "disabled", ""))
         assertEquals(
-            UciOp.Set("wireless", "guest_radio0", mapOf("macfilter" to "disabled", "maclist" to emptyList<String>())),
-            cleared.ops.single()
+            listOf<UciOp>(
+                UciOp.DeleteOption("wireless", "guest_radio0", "macfilter"),
+                UciOp.DeleteOption("wireless", "guest_radio0", "maclist")
+            ),
+            cleared.ops
+        )
+    }
+
+    @Test
+    fun macFilterDisableAndRemoveActionsUnblockCleanly() {
+        val wifi = UciConfig(
+            listOf(
+                UciSection(
+                    "default_radio0", "wifi-iface",
+                    mapOf(
+                        "macfilter" to listOf("deny"),
+                        "maclist" to listOf("aa:bb:cc:dd:ee:ff", "11:22:33:44:55:66")
+                    )
+                ),
+                UciSection(
+                    "guest_radio0", "wifi-iface",
+                    mapOf(
+                        "macfilter" to listOf("deny"),
+                        "maclist" to listOf("22:33:44:55:66:77")
+                    )
+                ),
+                UciSection("clean_radio0", "wifi-iface", emptyMap())
+            )
+        )
+
+        // Turning off when already unset is rejected cleanly.
+        assertTrue(WifiExtras.setMacFilter("clean_radio0", "disabled", "", wifi) is PlanResult.Invalid)
+
+        // Removing one of two MACs keeps the remaining MAC in maclist.
+        val removeOne = plan(WifiExtras.removeMacFilterEntry(wifi, "default_radio0", "AA:BB:CC:DD:EE:FF"))
+        assertEquals(
+            listOf<UciOp>(UciOp.Set("wireless", "default_radio0", mapOf("maclist" to listOf("11:22:33:44:55:66")))),
+            removeOne.ops
+        )
+
+        // Removing the last MAC deletes both macfilter and maclist instead of writing macfilter='disabled'.
+        val removeLast = plan(WifiExtras.removeMacFilterEntry(wifi, "guest_radio0", "22:33:44:55:66:77"))
+        assertEquals(
+            listOf<UciOp>(
+                UciOp.DeleteOption("wireless", "guest_radio0", "macfilter"),
+                UciOp.DeleteOption("wireless", "guest_radio0", "maclist")
+            ),
+            removeLast.ops
+        )
+
+        // Panel rows expose Turn off and Remove actions, and RouterWriter allows deleting macfilter/maclist.
+        val macSection = WifiExtras.panel(wifi).sections.first { it.heading == "MAC filtering" }
+        val turnOffRow = macSection.rows.first { it.label == "macfilter" && it.sub == "default_radio0" }
+        val removeRow = macSection.rows.first { it.label == "maclist" && it.sub == "guest_radio0" }
+        assertEquals("Turn off", turnOffRow.extra?.label)
+        assertEquals("Remove", removeRow.extra?.label)
+        assertEquals(2, plan(turnOffRow.extra!!.build()).ops.size)
+        assertEquals(2, plan(removeRow.extra!!.build()).ops.size)
+
+        assertTrue(
+            RouterWriter.isAllowedWrite(
+                "uci", "delete",
+                kotlinx.serialization.json.buildJsonObject {
+                    put("config", kotlinx.serialization.json.JsonPrimitive("wireless"))
+                    put("section", kotlinx.serialization.json.JsonPrimitive("default_radio0"))
+                    put("option", kotlinx.serialization.json.JsonPrimitive("macfilter"))
+                }
+            )
+        )
+        assertTrue(
+            RouterWriter.isAllowedWrite(
+                "uci", "delete",
+                kotlinx.serialization.json.buildJsonObject {
+                    put("config", kotlinx.serialization.json.JsonPrimitive("wireless"))
+                    put("section", kotlinx.serialization.json.JsonPrimitive("default_radio0"))
+                    put("option", kotlinx.serialization.json.JsonPrimitive("maclist"))
+                }
+            )
         )
     }
 

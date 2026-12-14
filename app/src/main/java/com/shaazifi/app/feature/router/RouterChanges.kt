@@ -146,7 +146,7 @@ class RouterWriter(private val caller: UbusCaller) {
                     "wps_pushbutton", "wds", "isolate", "macfilter", "maclist", "vlan"),
                 addOptions = setOf("device", "mode", "network", "ssid", "encryption", "ieee80211w", "key"),
                 deleteSections = true,
-                deleteOptions = setOf("txpower")
+                deleteOptions = setOf("txpower", "macfilter", "maclist")
             ),
             "system" to ConfigRule(setOptions = setOf("hostname", "zonename", "timezone")),
             "minidlna" to ConfigRule(setOptions = setOf("enabled")),

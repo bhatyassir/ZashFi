@@ -474,6 +474,9 @@ object Features {
             r.gate()
             val wifi = r.uci("wireless")!!
             val sections = wifi.ofType("wifi-iface")
+            val activeMacSection = sections.firstOrNull {
+                it.opt("macfilter") in setOf("allow", "deny") || it.list("maclist").isNotEmpty()
+            } ?: sections.firstOrNull()
             WifiExtras.panel(wifi).copy(forms = listOf(
                 FeatureForm("Wi-Fi protection", listOf(
                     FormField("section", "Network section", sections.firstOrNull()?.id.orEmpty(),
@@ -490,14 +493,17 @@ object Features {
                     }
                 },
                 FeatureForm("MAC filtering", listOf(
-                    FormField("section", "Network section", sections.firstOrNull()?.id.orEmpty(),
+                    FormField("section", "Network section", activeMacSection?.id.orEmpty(),
                         choices = sections.map { it.id }),
-                    FormField("mode", "Mode", "disabled", choices = listOf("disabled", "allow", "deny")),
-                    FormField("macs", "Allowed or blocked MACs", "",
+                    FormField("mode", "Mode",
+                        activeMacSection?.opt("macfilter")?.takeIf { it in setOf("allow", "deny") } ?: "disabled",
+                        choices = listOf("disabled", "allow", "deny")),
+                    FormField("macs", "Allowed or blocked MACs",
+                        activeMacSection?.list("maclist")?.joinToString(", ").orEmpty(),
                         hint = "Pick devices above, or type MACs separated by commas",
                         pick = com.shaazifi.app.feature.router.PickKind.DEVICE_MAC, multi = true)
                 ), "Apply") { v ->
-                    WifiExtras.setMacFilter(v["section"].orEmpty(), v["mode"].orEmpty(), v["macs"].orEmpty())
+                    WifiExtras.setMacFilter(v["section"].orEmpty(), v["mode"].orEmpty(), v["macs"].orEmpty(), wifi)
                 },
                 FeatureForm("Guest VLAN", listOf(
                     FormField("section", "Guest section", sections.firstOrNull { it.list("network").any { n -> n.contains("guest") } }?.id.orEmpty(),
