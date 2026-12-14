@@ -34,3 +34,20 @@ Read this file and `CONTEXT.md` before making changes in the project root.
 - **Do not run ADB or live network tests against a real router's mutating endpoints unless the owner explicitly asks for that exact change.**
 - **No hardcoded credentials or secrets** in code, tests, or committed config.
 - **Keep `AddressGuard` strict:** never weaken private/LAN-only IP guards (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` Tailscale CGNAT, ULA/link-local IPv6). Remote access must go through a private VPN address; public IPs and hostnames are refused by design.
+- **Never echo router credentials in answers or logs.** `ubus call network.wireless status` and `uci show wireless` return plaintext Wi‑Fi keys; strip them from any output shown to the user.
+
+## 4. Git / PR Handoff (2026-12-07)
+
+- Work branch: `zashfi-enhancements`; upstream is `origin` (`bhatyassir/ZashFi`, read-only); personal fork is remote `fork` (`rohan-js/ZashFi`).
+- Draft PR #1 is open: `bhatyassir/ZashFi:zashfi` ← `rohan-js:zashfi-enhancements`. It was opened as a **draft**, with no reviewers/labels, by the owner's explicit choice. Do not mark it ready or add reviewers without asking.
+- `CONTEXT.md` and `AGENTS.md` are part of the PR and are **sanitized**. When editing them locally, commit and push to `fork/zashfi-enhancements` to keep the PR in sync; do not reintroduce real IPs, SSIDs, device names, Tailscale hostnames, local Windows paths or the companion-repo location.
+- Keep `docs/router/shaazifi.json` and `RouterAclSyncTest` in step for every new ubus call.
+- Last verified state: **547 tests, 0 failures**; `assembleDebug` and `assembleBeta` succeed. Re-run the full Gradle command after any final edit before claiming green.
+
+## 5. AdGuard Per-Device Blocking — Design Constraints
+
+AdGuard rules operate at the **DNS hostname** level: `||example.org^$client=<value>` blocks a domain and its subdomains for one client. The `client` modifier accepts an IP address, CIDR, or the **name of a persistent client**; **ClientIDs are not supported** in this modifier (quote names with spaces). It cannot block a URL path or HTTPS content, and devices using DoH/DoT (Android Private DNS) or a separate VPN DNS bypass it. Required endpoints (`/filtering/status`, `/filtering/set_rules`, `/clients/add`, `/clients/delete`) are already allow-listed in `AdGuardApi.kt`. Do not promise "perfect URL blocking" — describe it as per-device domain control. See `CONTEXT.md` §10 for the pending design.
+
+## 6. Diagnosing Live Wi‑Fi / Router Issues
+
+Do **read-only** checks first (`uptime`, `free`, `/proc/net/dev`, `iwinfo <dev> info`, `iwinfo <dev> assoclist`, `ip neigh`, `ping`, conntrack count, `dmesg`). Distinguish router health (load, WAN, other clients) from a weak client radio link (low SNR, asymmetric rates, jitter, ARP INCOMPLETE). Do not change wireless settings, reboot, or run mutating ubus calls unless the owner explicitly authorises that exact change. If a change is proposed, state that it briefly disconnects all Wi‑Fi clients and give the exact revert command.

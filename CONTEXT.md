@@ -1,6 +1,6 @@
 # CONTEXT.md — ZashFi
 
-Last updated: 2026-11-27
+Last updated: 2026-12-07
 
 ## 1. What This Project Is
 
@@ -73,3 +73,62 @@ Ten previously failing tests were fixed: JUnit void-return signatures, redirect 
 11. **MAC filtering device picker** — multi-select devices from the router's known-device list, with manual entry still available.
 
 Firmware flashing, package installation, free-form UCI editing, custom firewall rule text, SSH keys, VPN private keys, theme/language and raw ubus remain LuCI-only, reachable through the app's secure WebView.
+
+## 9. Git / Pull Request State (handoff, 2026-12-07)
+
+- Local branch: `zashfi-enhancements`, created from the upstream snapshot. Original branch `zashfi` is untouched.
+- Remotes: `origin` = upstream `bhatyassir/ZashFi` (read-only for the owner's account); `fork` = `rohan-js/ZashFi`.
+- **Draft PR #1:** `https://github.com/bhatyassir/ZashFi/pull/1`
+  - Base `zashfi` ← head `rohan-js:zashfi-enhancements`
+  - **Draft**, no reviewers, labels or milestone assigned (by owner's choice).
+  - 199 files, ~14.8k insertions / ~3k deletions.
+- Four logical commits on the branch:
+  1. `build:` build hardening + core network/RPC unit-test fixes
+  2. `feat:` LuCI parity, safe router changes and ACL coverage
+  3. `feat:` companion features (guests, devices, AdGuard, local history)
+  4. `docs:` sanitized contributor and architecture notes
+- The PR was opened with these docs already sanitized. If these handoff notes are edited locally, commit and push to `fork/zashfi-enhancements` to keep the PR in sync.
+- Final verification before opening the PR: `.\gradlew.bat testDebugUnitTest assembleDebug assembleBeta --console=plain` → **BUILD SUCCESSFUL, 547 tests, 0 failures, 0 errors**.
+- PR body is detailed English; deliberately contains no real network addresses or local environment actions.
+
+## 10. Pending Request: Per-Device Website Controls (not implemented — owner said "not now" on 2026-12-06)
+
+Goal: from ZashFi, choose a device and block/allow specific websites for that device only.
+
+**Feasibility (verified against AdGuard Home's rule syntax documentation):**
+- AdGuard filtering works at the **DNS hostname** level. `||example.org^$client=<value>` blocks that domain and its subdomains for a single client.
+- The `client` modifier accepts an IP address, a CIDR range, or the **name of a persistent client** added in AdGuard's Client settings. **ClientIDs are not supported** in this modifier — use the client's display name (quote names containing spaces).
+- Therefore: domain-level, per-device blocking is possible; **full URL/path blocking is not** (DNS never sees the path, and HTTPS content is encrypted). Do not describe this as "perfect URL blocking".
+- Bypasses: Android Private DNS (DoT), browser DoH, or a VPN supplying its own DNS. Device identification is most reliable with a fixed DHCP address or a named persistent AdGuard client.
+
+**No new endpoint permissions are needed.** `AdGuardApi` already allow-lists:
+- `GET /filtering/status` (read current `user_rules`)
+- `POST /filtering/set_rules` (replace the rule list)
+- `POST /clients/add` / `POST /clients/delete` (persistent clients)
+- `GET /filtering/check_host` (limited: checks a host globally, not for a specific client)
+
+**Suggested implementation:**
+1. New screen under AdGuard (e.g. "Site controls"): pick one or more devices using the existing `MultiDevicePicker` in `FormPickers.kt`.
+2. Enter domains (one per line), choose Block or Allow; generate `||domain^$client=<ip|name>` rules.
+3. Tag ZashFi-managed rules with a stable `! zashfi:site-control` comment so only our own lines are edited; read → diff → preview → confirm → `set_rules`.
+4. Group the existing rules by device for management; one-tap remove.
+5. Reuse the parse/diff patterns from `AdGuardRewriteBulk.kt`.
+6. Add JVM tests with a fake `AdGuardCaller` covering rule generation, escaping, diffing and rejections.
+7. Time-of-day scheduling is **not** part of AdGuard rule syntax; leave it for a later WorkManager-based change (full-internet schedules already exist under Parental controls).
+
+## 11. Wi-Fi Performance Investigation (2026-11-29, read-only — no router changes made)
+
+Owner reported gradual slowdown for phone and laptop located upstairs on the 2.4 GHz SSID.
+
+Findings from read-only router checks:
+- Router healthy: load average ~0.00, ~200 conntrack entries, WAN negotiated at 100 Mbps, other wired/wireless clients reply normally.
+- The upstairs clients showed weak 2.4 GHz signals (roughly −71 to −74 dBm, SNR 18–21), asymmetric link rates (good downlink, poor uplink), large ping jitter, and at one point the phone stopped answering ARP/ping entirely for several minutes.
+- 5 GHz radio was up but had no clients — it penetrates the floor worse.
+- Neighbour scan found only one weak AP; interference was not the main cause.
+- Conclusion: weak floor-penetrating 2.4 GHz link / client association problem, not router overload.
+
+Suggested but **not applied** (owner had not authorised a change): set `wireless.radio0.htmode` from `HE40` to `HE20` and reload Wi‑Fi; this often improves stability for weak links at the cost of peak link rate. Do not lower TX power while coverage is already marginal. Long-term fix is an upstairs AP/mesh node with Ethernet backhaul. If the owner later asks for this, ask for explicit approval first.
+
+## 12. Open Backlog (brainstorm, not committed)
+
+Priorities discussed but not implemented: dedicated least-privilege rpcd user; 24/7 telemetry recorder and trend alerts; persisted guest passes with a real WorkManager timer; wire quota alerts into `AlertWork`; CI workflow plus signed beta; general cron editor; config drift detection; per-device site controls (§10). Keep all changes inside the existing safety model: strict `AddressGuard`, ACL sync for every new ubus call, allow-listed changes with automatic rollback, no secrets in code or config.
