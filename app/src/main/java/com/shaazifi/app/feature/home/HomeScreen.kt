@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -276,6 +278,9 @@ private fun DashboardView(
                     val temperature = String.format(Locale.getDefault(), "%.1f°C", cpuTemperature / 1000.0)
                     MetricTile("CPU temp", temperature, Modifier.weight(1f))
                 }
+                if (d.primaryTempC != null && !d.stale) {
+                    TempMetricTile(d.primaryTempC, palette, Modifier.weight(1f))
+                }
             }
             if (cpuTemperature != null && !d.stale) {
                 Text("Uptime ${d.uptimeText}", style = SfText.sub, color = palette.muted)
@@ -380,4 +385,29 @@ private fun Banner(text: String, background: Color, foreground: Color) {
             .background(background)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     )
+}
+
+private data class TempTileStyle(val bg: Color, val border: Color, val valueColor: Color, val note: String?)
+
+/** Hottest sensor from RouterReader thermals, with warm/hot colouring. */
+@Composable
+private fun TempMetricTile(tempCelsius: Double?, palette: SfColors, modifier: Modifier = Modifier) {
+    val style = when {
+        tempCelsius == null -> TempTileStyle(palette.sunk, palette.line, palette.ink, null)
+        tempCelsius >= 85.0 -> TempTileStyle(palette.badSoft, palette.bad, palette.bad, "Hot")
+        tempCelsius >= 75.0 -> TempTileStyle(palette.warnSoft, palette.warn, palette.warn, "Warm")
+        else -> TempTileStyle(palette.sunk, palette.line, palette.ink, null)
+    }
+    val valueText = tempCelsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "—"
+    val shape = RoundedCornerShape(11.dp)
+    Column(
+        modifier.clip(shape).background(style.bg).border(1.dp, style.border, shape).padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("Temp", color = palette.muted, style = MaterialTheme.typography.bodySmall)
+        Text(valueText, color = style.valueColor, style = MaterialTheme.typography.titleLarge)
+        if (style.note != null) {
+            Text(style.note, color = style.valueColor, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
