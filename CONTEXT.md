@@ -88,8 +88,9 @@ Firmware flashing, package installation, free-form UCI editing, custom firewall 
   3. `feat:` companion features (guests, devices, AdGuard, local history)
   4. `docs:` sanitized contributor and architecture notes
 - The PR was opened with these docs already sanitized. If these handoff notes are edited locally, commit and push to `fork/zashfi-enhancements` to keep the PR in sync.
-- Final verification before opening the PR: `.\gradlew.bat testDebugUnitTest assembleDebug assembleBeta --console=plain` → **BUILD SUCCESSFUL, 547 tests, 0 failures, 0 errors**.
+- Final verification after the upstream merge: `.\gradlew.bat testDebugUnitTest assembleDebug assembleBeta --console=plain` → **BUILD SUCCESSFUL, 552 tests, 0 failures, 0 errors**.
 - PR body is detailed English; deliberately contains no real network addresses or local environment actions.
+- **2026-12-17:** upstream `zashfi` advanced with commit `64f13e1` ("ZashFi V2 Beta 2 CPU temperature"), which initially made PR #1 conflicting. Merged upstream into the PR branch (commit `f38939d`), keeping upstream's `-beta.2` debug-signed beta and CPU-temperature StateFlow while retaining the local hwmon/thermal sensor coverage, a single shared `readThermalFile`, and both CPU-temp and hottest-sensor tiles on Home. All conflicts resolved; build and 552 tests green; branch pushed to the fork. PR mergeability was still being recalculated by GitHub at last check.
 
 ## 10. Pending Request: Per-Device Website Controls (not implemented — owner said "not now" on 2026-12-06)
 
