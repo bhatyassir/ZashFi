@@ -1,10 +1,12 @@
 package com.shaazifi.app.feature.home
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Holds the Home screen state and refreshes it.
@@ -26,12 +28,16 @@ class HomeStateHolder(
         const val MAX_STALE_REFRESHES = 3
         /** Owner feedback: the chart gets a point every second between full readings. */
         const val FAST_SAMPLE_MS = 1_000L
+        private const val CPU_TEMPERATURE_REFRESH_MS = 15_000L
         /** About three minutes of speed history at one point per second. */
         const val MAX_HISTORY_POINTS = 310
     }
 
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private val _cpuTemperature = MutableStateFlow<Int?>(null)
+    val cpuTemperature: StateFlow<Int?> = _cpuTemperature.asStateFlow()
 
     private var previousCpu: CpuSample? = null
     private var previousCounters: TrafficCounters? = null
@@ -47,21 +53,33 @@ class HomeStateHolder(
         else -> false
     }
 
-    suspend fun pollWhileActive() {
+    suspend fun pollWhileActive() = coroutineScope {
         refresh()
-        if (needsUser()) return
-        delay(SECOND_SAMPLE_DELAY_MS)
-        while (true) {
-            refresh()
-            if (needsUser()) return
-            // Between full readings, only the internet counters, once a second.
-            var waited = 0L
-            while (waited + FAST_SAMPLE_MS < REFRESH_INTERVAL_MS) {
-                delay(FAST_SAMPLE_MS)
-                waited += FAST_SAMPLE_MS
-                sampleCounters()
+        if (needsUser()) return@coroutineScope
+
+        val temperaturePolling = launch {
+            while (true) {
+                _cpuTemperature.value = repository.loadCpuTemperature()
+                delay(CPU_TEMPERATURE_REFRESH_MS)
             }
-            delay(REFRESH_INTERVAL_MS - waited)
+        }
+        try {
+            delay(SECOND_SAMPLE_DELAY_MS)
+            while (true) {
+                refresh()
+                if (needsUser()) return@coroutineScope
+                // Between full readings, poll the internet counters once a second.
+                var waited = 0L
+                while (waited + FAST_SAMPLE_MS < REFRESH_INTERVAL_MS) {
+                    delay(FAST_SAMPLE_MS)
+                    waited += FAST_SAMPLE_MS
+                    sampleCounters()
+                }
+                delay(REFRESH_INTERVAL_MS - waited)
+            }
+        } finally {
+            temperaturePolling.cancel()
+            _cpuTemperature.value = null
         }
     }
 

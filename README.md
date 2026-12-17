@@ -16,6 +16,7 @@ It uses a test signing certificate. Use releases from this repository for beta u
 
 **See your network**
 - Home: internet status, speed, devices, processor and memory at a glance
+- Home shows CPU temperature when the router exposes [readable thermal sensors](docs/router/README.md#cpu-temperature)
 - Devices: names, addresses, makers; fixed addresses, names, blocking; wake-on-LAN
 - Interfaces and ports, live traffic, system health, kernel and system logs, services
 - Wi-Fi: networks, guest network with a QR code, mesh (with UnTangled), WireGuard peers

@@ -6,6 +6,7 @@ import com.shaazifi.app.feature.router.ThermalSensor
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -32,7 +33,9 @@ private class FakeCaller : UbusCaller {
 
     override suspend fun call(ubusObject: String, method: String, args: JsonObject): JsonObject {
         calls.add(Triple(ubusObject, method, args))
-        return when (val r = replies["$ubusObject $method"]) {
+        val target = "$ubusObject $method"
+        val path = (args["path"] as? JsonPrimitive)?.content
+        return when (val r = replies["$target $path"] ?: replies[target]) {
             is JsonObject -> r
             is Exception -> throw r
             else -> throw UbusError.ObjectNotFound()
@@ -163,6 +166,66 @@ class UbusHomeRepositoryTest {
         val fileCalls = caller.calls.filter { it.first == "file" }
         assertTrue(fileCalls.any { it.second == "read" && it.third == buildJsonObject { put("path", "/proc/stat") } })
         assertTrue(fileCalls.all { UbusHomeRepository.isAllowedCall(it.first, it.second, it.third) })
+    }
+
+    @Test
+    fun testTemperatureReadsOnlyNamedCpuZonesAndReusesTheirPaths() = runBlocking {
+        val caller = workingRouter()
+        val thermal = "/sys/class/thermal"
+        caller.reply("file list $thermal", """{"entries":[
+            {"name":"thermal_zone0"},{"name":"thermal_zone2"},{"name":"thermal_zone9"},
+            {"name":"thermal_zone2"},{"name":"thermal_zone4/../../../proc"},{"name":5}
+        ]}""")
+        caller.reply("file read $thermal/thermal_zone0/type", """{"data":"nss-top-thermal\n"}""")
+        caller.reply("file read $thermal/thermal_zone2/type", """{"data":"cpu0-thermal\n"}""")
+        caller.reply("file read $thermal/thermal_zone9/type", """{"data":"cpuss1-thermal\n"}""")
+        caller.reply("file read $thermal/thermal_zone2/temp", """{"data":"55600\n"}""")
+        caller.reply("file read $thermal/thermal_zone9/temp", """{"data":"52375\n"}""")
+        val repository = UbusHomeRepository(caller)
+
+        assertEquals(55_600, repository.loadCpuTemperature())
+        val paths = caller.calls.map { (it.third["path"] as JsonPrimitive).content }
+        assertEquals(listOf(
+            thermal,
+            "$thermal/thermal_zone0/type",
+            "$thermal/thermal_zone2/type",
+            "$thermal/thermal_zone9/type",
+            "$thermal/thermal_zone2/temp",
+            "$thermal/thermal_zone9/temp"
+        ), paths)
+
+        caller.calls.clear()
+        caller.reply("file read $thermal/thermal_zone2/temp", """{"data":"unavailable\n"}""")
+        assertEquals(52_375, repository.loadCpuTemperature())
+        assertEquals(2, caller.calls.size)
+        assertTrue(caller.calls.all { it.second == "read" })
+    }
+
+    @Test
+    fun testDeniedThermalDiscoveryDoesNotAffectHomeOrRetryWithinSession() = runBlocking {
+        val caller = workingRouter()
+        caller.fail("file list", UbusError.AccessDenied())
+        val repository = UbusHomeRepository(caller)
+
+        assertNull(repository.loadCpuTemperature())
+        assertNull(repository.loadCpuTemperature())
+        assertEquals(1, caller.calls.size)
+        assertEquals(86, repository.load().memUsedPct)
+    }
+
+    @Test
+    fun testThermalAllowlistOnlyAllowsOneDirectoryAndTwoAttributes() {
+        val thermal = "/sys/class/thermal"
+        fun allowed(method: String, path: String) =
+            UbusHomeRepository.isAllowedCall("file", method, buildJsonObject { put("path", path) })
+
+        assertTrue(allowed("list", thermal))
+        assertTrue(allowed("read", "$thermal/thermal_zone0/type"))
+        assertTrue(allowed("read", "$thermal/thermal_zone12/temp"))
+        assertFalse(allowed("list", "/sys/class"))
+        assertFalse(allowed("read", "$thermal/thermal_zone0/mode"))
+        assertFalse(allowed("read", "$thermal/thermal_zone0/../thermal_zone9/temp"))
+        assertFalse(allowed("write", "$thermal/thermal_zone0/temp"))
     }
 
     @Test
