@@ -1,7 +1,7 @@
 name: zashfi
 description: "ZashFi: manage OpenWrt routers with LuCI, and AdGuard Home, from your phone."
 publish_to: 'none'
-version: 2.0.0-beta.2+3
+version: 2.0.0+39
 
 environment:
   sdk: ^3.14.0
