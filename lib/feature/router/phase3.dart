@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../core/util/json.dart';
 import '../../ui/theme/tokens.dart';
+import '../home/home_parsers.dart';
 import 'bandwidth_meter.dart';
 import 'feature_models.dart';
 
@@ -71,13 +72,10 @@ class RealtimeStats {
         tx.reduce(math.max), history);
   }
 
-  /// Bits per second, decimal units.
+  /// Format a byte rate for display in Mbps.
   static String rateText(double bytesPerSecond) {
-    final bits = bytesPerSecond * 8;
-    if (bits >= 1e9) return '${(bits / 1e9).toStringAsFixed(1)} Gbit/s';
-    if (bits >= 1e6) return '${(bits / 1e6).toStringAsFixed(1)} Mbit/s';
-    if (bits >= 1e3) return '${(bits / 1e3).toStringAsFixed(1)} kbit/s';
-    return '${bits.toInt()} bit/s';
+    final (value, unit) = HomeParsers.formatRate(bytesPerSecond * 8);
+    return '$value $unit';
   }
 
   static FeatureView view(Map<String, Rates?> byDevice, [String? internetPort]) {

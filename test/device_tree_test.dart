@@ -2,11 +2,20 @@ import 'package:material_ui/material_ui.dart' hide FormField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zashfi/app_container.dart';
 import 'package:zashfi/feature/devices/makers.dart';
+import 'package:zashfi/feature/router/phase3.dart';
 import 'package:zashfi/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => Makers.load());
+
+  test('device traffic stays in Mbps at idle, low and high rates', () {
+    expect(RealtimeStats.rateText(0), '0 Mbps');
+    expect(RealtimeStats.rateText(100), '<0.001 Mbps');
+    expect(RealtimeStats.rateText(62500), '0.500 Mbps');
+    expect(RealtimeStats.rateText(1250000), '10.0 Mbps');
+    expect(RealtimeStats.rateText(150000000), '1200.0 Mbps');
+  });
 
   test('short brands and labels for devices without a name', () {
     expect(Makers.brand('Beijing Xiaomi Mobile Software'), 'Xiaomi');

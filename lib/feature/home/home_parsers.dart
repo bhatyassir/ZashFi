@@ -253,12 +253,12 @@ class HomeParsers {
     return '$bytes B';
   }
 
-  /// Speed as a number and a unit, for example ("42.6", "Mbps").
+  /// Live traffic in decimal Mbps, with extra precision below 1 Mbps.
   static (String, String) formatRate(double bps) {
-    if (bps >= 1e9) return ((bps / 1e9).toStringAsFixed(2), 'Gbps');
-    if (bps >= 1e6) return ((bps / 1e6).toStringAsFixed(1), 'Mbps');
-    if (bps >= 1e3) return ((bps / 1e3).toStringAsFixed(0), 'Kbps');
-    return (bps.toStringAsFixed(0), 'bps');
+    final mbps = bps / 1e6;
+    if (mbps == 0) return ('0', 'Mbps');
+    if (mbps > 0 && mbps < 0.001) return ('<0.001', 'Mbps');
+    return (mbps.toStringAsFixed(mbps < 1 ? 3 : 1), 'Mbps');
   }
 }
 

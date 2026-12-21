@@ -664,8 +664,7 @@ class TrafficReading extends StatelessWidget {
     final c = SfTheme.of(context);
     final sp = reading.indexOf(' ');
     final value = sp < 0 ? reading : reading.substring(0, sp);
-    final suffix = sp < 0 ? '' : reading.substring(sp + 1);
-    final unit = switch (suffix) { 'Gbit/s' => 'Gbps', 'Mbit/s' => 'Mbps', 'kbit/s' => 'Kbps', 'bit/s' => 'bps', _ => suffix };
+    final unit = sp < 0 ? '' : reading.substring(sp + 1);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
       const SizedBox(height: 2),
