@@ -23,97 +23,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Get packages
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Analyze
         # Infos (style hints) are reported but do not fail the build; warnings and errors do.
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Test
-        run: flutter test
+        run: flutter test --no-pub
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --no-pub
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zashfi-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
-
-  # Every push to a branch also refreshes one "Preview build" on the Releases page, so the
-  # latest app can be installed straight from a phone using the preview package
-  # (com.shaazifi.app.v2.preview).
-  preview:
-    needs: check
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    concurrency:
-      group: preview-release
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Build preview APK
-        env:
-          ZASHFI_PREVIEW: "1"
-        run: |
-          flutter pub get
-          flutter build apk --release --build-number=${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk ZashFi-Preview.apk
-
-      - name: Upload beta APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZashFi-beta
-          path: ZashFi-Preview.apk
-          if-no-files-found: error
-
-      - name: Publish the preview on the Releases page
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          short="${GITHUB_SHA::7}"
-          notes="Test build from \`$BRANCH\` at $short (run #${{ github.run_number }}), $(date -u '+%Y-%m-%d %H:%M UTC').
-
-          Tap **ZashFi-Preview.apk** below to install the test build. It appears as **ZashFi** on your phone.
-
-          Not a release: it is replaced on every push."
-          gh release delete preview --cleanup-tag --yes 2>/dev/null || true
-          gh release create preview ZashFi-Preview.apk \
-            --title "Preview build ($BRANCH, $short)" \
-            --notes "$notes" \
-            --prerelease \
-            --target "$GITHUB_SHA"

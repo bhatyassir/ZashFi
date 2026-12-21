@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart' hide FormField;
 import 'package:webview_flutter/webview_flutter.dart';
@@ -15,7 +16,7 @@ class SecureWebNavigation {
 
   static Uri? _parse(String url) {
     final u = Uri.tryParse(url);
-    return (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty) ? null : u;
+    return (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty || u.userInfo.isNotEmpty) ? null : u;
   }
 
   static bool isInternalNavigation(String url, String routerOrigin) {
@@ -26,7 +27,7 @@ class SecureWebNavigation {
 
   static Future<bool> isNavigationAllowed(String url) async {
     final target = _parse(url);
-    if (target == null || target.userInfo.isNotEmpty) return false;
+    if (target == null) return false;
     return AddressGuard.isAllowed(target.host);
   }
 
@@ -38,9 +39,13 @@ class SecureWebNavigation {
     return TrustStore.fingerprintOf(der).toUpperCase() == pinned.trim().toUpperCase();
   }
 
-  static String buildSessionInjectionScript(String token) {
+  static String buildSessionInjectionScript(String token, String routerOrigin) {
     if (!isValidToken(token)) throw ArgumentError('Malformed or unsafe ubus session token');
-    return "(function() { try { sessionStorage.setItem('untangled-session', '$token'); } catch(e) {} })();";
+    final origin = _parse(routerOrigin);
+    if (origin == null) throw ArgumentError('Invalid router origin');
+    // Check the executing document as well, since navigation can start before the script runs.
+    return "(function() { if (location.origin !== ${jsonEncode(origin.origin)}) return; "
+        "try { sessionStorage.setItem('untangled-session', ${jsonEncode(token)}); } catch(e) {} })();";
   }
 }
 
@@ -96,7 +101,7 @@ class _RouterWebViewState extends State<RouterWebView> {
           if (SecureWebNavigation.isInternalNavigation(url, widget.routerOrigin) &&
               SecureWebNavigation.isValidToken(widget.sessionToken)) {
             unawaited(_controller
-                .runJavaScript(SecureWebNavigation.buildSessionInjectionScript(widget.sessionToken))
+                .runJavaScript(SecureWebNavigation.buildSessionInjectionScript(widget.sessionToken, widget.routerOrigin))
                 .catchError((_) {}));
           }
         },
@@ -116,25 +121,39 @@ class _RouterWebViewState extends State<RouterWebView> {
           }
         },
       ));
-    unawaited(_controller.loadRequest(Uri.parse(widget.targetUrl)));
+    unawaited(_loadRouterPage());
+  }
+
+  Future<void> _loadRouterPage() async {
+    final url = widget.targetUrl;
+    final origin = widget.routerOrigin;
+    if (!SecureWebNavigation.isInternalNavigation(url, origin) ||
+        !await SecureWebNavigation.isNavigationAllowed(url)) {
+      if (mounted) setState(() => _stopped = 'address');
+      return;
+    }
+    if (!mounted || widget.targetUrl != url || widget.routerOrigin != origin) return;
+    await _controller.loadRequest(Uri.parse(url));
   }
 
   @override
   void didUpdateWidget(RouterWebView old) {
     super.didUpdateWidget(old);
-    if (old.targetUrl != widget.targetUrl) unawaited(_controller.loadRequest(Uri.parse(widget.targetUrl)));
+    if (old.targetUrl != widget.targetUrl || old.routerOrigin != widget.routerOrigin) unawaited(_loadRouterPage());
   }
 
   @override
   Widget build(BuildContext context) {
     if (_stopped != null) {
       return MessageView(
-        title: 'Stopped: certificate changed',
-        body: 'The router pages showed a different security certificate from the one you approved, so they were not opened.',
+        title: _stopped == 'address' ? 'Router address refused' : 'Stopped: certificate changed',
+        body: _stopped == 'address'
+            ? 'This page must use the configured router address.'
+            : 'The router pages showed a different security certificate from the one you approved, so they were not opened.',
         action: 'Try again',
         onAction: () {
           setState(() => _stopped = null);
-          unawaited(_controller.loadRequest(Uri.parse(widget.targetUrl)));
+          unawaited(_loadRouterPage());
         },
       );
     }

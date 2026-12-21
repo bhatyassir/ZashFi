@@ -19,9 +19,9 @@ when ZashFi is closed. Existing streams may continue. Family rules and schedules
 
 ## Install ZashFi
 
-Download **ZashFi.apk** from the [latest release](../../releases/latest). The APK uses
-the same Android package as ZashFi Preview, `com.shaazifi.app.v2.preview`, so it can
-update previous Preview installs in place. It installs alongside the earlier Kotlin beta.
+See [Releases](../../releases) for published APKs. Flutter builds 36 and 37 used the retired Preview
+signing key. Future public releases use a private key and install separately from those builds.
+For local testing, use the debug APK from the latest [CI run](../../actions/workflows/ci.yml).
 
 ## What it does
 

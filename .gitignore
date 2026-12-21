@@ -1,21 +1,25 @@
-# Starter merge temporary folder
-_starter_merge/
-
-# External references
-reference/
-reference/untangled/
+# Local workspace files
+/_starter_merge/
+/reference/
+/.codex-attachments/
 
 # Android / Gradle local files
 /platform-tools/
 local.properties
 .gradle/
+.kotlin/
 build/
-*/build/
-app/build/
 *.keystore
 *.jks
 *.p12
 *.pfx
+*.apk
+*.aab
+*.pem
+*.key
+.env
+.env.*
+!.env.example
 
 # IDE / System
 .idea/
@@ -26,29 +30,23 @@ __pycache__/
 *.pyc
 
 # Local router configuration for test/probe tools (never commit secrets/addresses/pins)
-tools/local_router.json
-tools/local_private_words.json
+/tools/local_router.json
+/tools/local_private_words.json
 
 # Local build log written by tools/build_check.bat
 build_check.log
 
 # M8 probe fixtures (do not commit until reviewed and confirmed by user)
 docs/fixtures/m8_*
-
-
 # Flutter / Dart
 .dart_tool/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
 /coverage/
 app.*.symbols
 app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-/android/.gradle/
-/android/local.properties
 /android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
-!android/app/preview.keystore

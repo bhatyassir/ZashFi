@@ -66,6 +66,16 @@ class GuardedHttp {
 
   static String hostHint(String host, int port) => '${host.contains(':') ? '[$host]' : host}:$port';
 
+  static bool canFollowRedirect(Uri from, Uri to, {required bool hasBody, required Iterable<String> headerNames}) {
+    if ((!to.isScheme('http') && !to.isScheme('https')) || to.host.isEmpty || to.userInfo.isNotEmpty) return false;
+    if (from.origin == to.origin) return true;
+    return !hasBody && !headerNames.any((name) => const {
+      HttpHeaders.authorizationHeader,
+      HttpHeaders.proxyAuthorizationHeader,
+      HttpHeaders.cookieHeader,
+    }.contains(name.toLowerCase()));
+  }
+
   Future<Socket> _connect(String host, int port, bool secure, List<InternetAddress> addresses) async {
     Object? lastError;
     for (final address in addresses) {
@@ -117,8 +127,8 @@ class GuardedHttp {
     String? contentType,
     Duration? timeout,
   }) async {
-    if (!url.isScheme('http') && !url.isScheme('https')) {
-      throw ArgumentError('Only http and https are allowed: $url');
+    if ((!url.isScheme('http') && !url.isScheme('https')) || url.host.isEmpty || url.userInfo.isNotEmpty) {
+      throw ArgumentError('Use an HTTP or HTTPS URL without embedded credentials.');
     }
     // Redirects are followed here, one guarded request per hop, so a refused hop fails this
     // call (dart:io's own redirect handling reports such errors outside the caller's future).
@@ -139,11 +149,11 @@ class GuardedHttp {
       final resp = await req.close().timeout(timeout ?? readTimeout);
       final location = resp.headers.value(HttpHeaders.locationHeader);
       if (followRedirects && resp.isRedirect && location != null) {
-        await resp.drain<void>().catchError((_) {});
+        await resp.drain<void>().timeout(timeout ?? readTimeout);
         if (hop >= 5) throw const HttpException('Too many redirects');
         final next = current.resolve(location);
-        if (!next.isScheme('http') && !next.isScheme('https')) {
-          throw ArgumentError('Only http and https are allowed: $next');
+        if (!canFollowRedirect(current, next, hasBody: currentBody != null, headerNames: headers.keys)) {
+          throw const HttpException('Unsafe redirect refused.');
         }
         // 303 (and 301/302 for POST, as browsers do) continue as GET without a body.
         if (resp.statusCode == 303 || ((resp.statusCode == 301 || resp.statusCode == 302) && currentMethod == 'POST')) {

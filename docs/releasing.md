@@ -10,9 +10,10 @@ Android only installs an update over an existing app when both are signed with t
 so every release must use one key that you keep forever. The release workflow refuses to run
 without it.
 
-If you still have the keystore that signed an earlier beta, use that one, so people can update
-in place. Otherwise create one (keep the file and both passwords somewhere safe, such as a
-password manager; losing them means users must uninstall to update):
+Use a private release keystore. The former Preview signing key was published in Git history
+and is retired. The release workflow rejects its certificate. If you have a private signing
+key for `com.shaazifi.app.v2`, use it for continuity. Otherwise create a key and save it and its
+passwords in a secure backup:
 
 ```sh
 keytool -genkeypair -v -keystore zashfi-release.jks -alias zashfi \
@@ -38,7 +39,7 @@ Never commit the keystore. `*.jks` and `android/key.properties` are already igno
    GitHub writes the notes from the commits since the last release.
 3. Commit and push, then either
    - push a tag: `git tag v2.0.0-beta.3 && git push origin v2.0.0-beta.3`, or
-   - open Actions > Release > Run workflow, pick the branch and type `2.0.0-beta.3`.
+   - open Actions > Release > Run workflow, pick `zashfi` and type `2.0.0-beta.3`.
 
 The workflow checks the version matches `pubspec.yaml` and has not been released before, runs the
 tests, builds the signed APK, prints its signing certificate in the log, and publishes
@@ -56,15 +57,12 @@ keyAlias=zashfi
 keyPassword=...
 ```
 
-`flutter build apk --release` then signs with that key. Without the file, release builds are
-signed with the debug key, which is fine for testing but cannot update a published install.
+`flutter build apk --release` signs with that key. For testing, run `flutter run` in debug mode
+or download CI's debug APK.
 
-## Preview builds (for testing on a phone)
+## Previous Preview installs
 
-Every push to a branch, once CI passes, replaces one pre-release called **Preview build** on the
-Releases page with a fresh `ZashFi-Preview.apk`. Open it on the phone and tap the APK to install.
-
-- It installs as a separate app, **ZashFi Preview** (`com.shaazifi.app.v2.preview`), so it never
-  replaces the normal app.
-- It is signed with `android/app/preview.keystore`, a throwaway key kept in the repo on purpose so
-  every preview installs over the last one. It is not the release key and signs nothing else.
+The private-key release uses `com.shaazifi.app.v2`. It installs separately from the previous
+`com.shaazifi.app.v2.preview` builds, so users will need to sign in to their routers again.
+Device timers stored on the router remain available. CI debug builds use
+`com.shaazifi.app.v2.debug` and are published as run artifacts.

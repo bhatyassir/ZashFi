@@ -29,6 +29,17 @@ Future<void> expectRefused(String url, [String? host]) async {
 }
 
 void main() {
+  test('redirect policy keeps credentials and request bodies on the original origin', () {
+    final router = Uri.parse('https://router.lan');
+    final sameOrigin = router.resolve('/cgi-bin/luci');
+    final otherPort = Uri.parse('https://router.lan:8443');
+    final cleartext = Uri.parse('http://router.lan');
+    expect(GuardedHttp.canFollowRedirect(router, sameOrigin, hasBody: true, headerNames: ['Authorization']), isTrue);
+    expect(GuardedHttp.canFollowRedirect(router, otherPort, hasBody: false, headerNames: ['Authorization']), isFalse);
+    expect(GuardedHttp.canFollowRedirect(router, cleartext, hasBody: true, headerNames: []), isFalse);
+    expect(GuardedHttp.canFollowRedirect(router, otherPort, hasBody: false, headerNames: ['Accept']), isTrue);
+  });
+
   test('private, Tailscale, loopback and local IPv6 addresses are allowed', () async {
     for (final ip in [
       '192.168.1.1', '192.168.0.254', '10.0.0.1', '10.255.255.254', '172.16.0.1', '172.31.255.254',
