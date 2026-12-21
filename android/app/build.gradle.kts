@@ -18,7 +18,7 @@ val releaseStoreFile = signingValue("ZASHFI_KEYSTORE_FILE", "storeFile")
 val hasReleaseKey = releaseStoreFile != null && file(releaseStoreFile).exists()
 
 // Preview builds (ZASHFI_PREVIEW=1, made by CI for testing on a phone) install next to the real
-// app as "ZashFi Preview" and are signed with the throwaway preview.keystore in this folder, so
+// app under a separate package and are signed with the preview.keystore in this folder, so
 // each new preview installs over the last one. That key signs nothing else.
 val isPreview = System.getenv("ZASHFI_PREVIEW") == "1"
 
@@ -47,7 +47,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = if (isPreview) "ZashFi Preview" else "@string/app_name"
         if (isPreview) applicationIdSuffix = ".preview"
     }
 

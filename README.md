@@ -17,12 +17,11 @@ This requires OpenWrt firewall4, a readable router time zone and accurate clocks
 The router blocks new LAN-to-WAN connections for that MAC address at the cutoff even
 when ZashFi is closed. Existing streams may continue. Family rules and schedules still apply.
 
-## Install the Flutter preview
+## Install ZashFi
 
-Download **ZashFi-Preview.apk** from the [preview release](../../releases/tag/preview)
-or the **ZashFi-beta** artifact in GitHub Actions. The preview uses the Android package
-`com.shaazifi.app.v2.preview`. It installs alongside the earlier Kotlin beta and has its
-own saved logins. Timers already stored on your router appear when you connect.
+Download **ZashFi.apk** from the [latest release](../../releases/latest). The APK uses
+the same Android package as ZashFi Preview, `com.shaazifi.app.v2.preview`, so it can
+update previous Preview installs in place. It installs alongside the earlier Kotlin beta.
 
 ## What it does
 

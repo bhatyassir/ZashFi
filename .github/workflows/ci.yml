@@ -58,8 +58,8 @@ jobs:
           retention-days: 14
 
   # Every push to a branch also refreshes one "Preview build" on the Releases page, so the
-  # latest app can be installed straight from a phone. It installs next to the real app as
-  # "ZashFi Preview" (com.shaazifi.app.v2.preview) and each new one installs over the last.
+  # latest app can be installed straight from a phone using the preview package
+  # (com.shaazifi.app.v2.preview).
   preview:
     needs: check
     if: github.event_name != 'pull_request'
@@ -108,7 +108,7 @@ jobs:
           short="${GITHUB_SHA::7}"
           notes="Test build from \`$BRANCH\` at $short (run #${{ github.run_number }}), $(date -u '+%Y-%m-%d %H:%M UTC').
 
-          Tap **ZashFi-Preview.apk** below to install. It shows up as \"ZashFi Preview\" next to your normal ZashFi, and the next preview installs over this one.
+          Tap **ZashFi-Preview.apk** below to install the test build. It appears as **ZashFi** on your phone.
 
           Not a release: it is replaced on every push."
           gh release delete preview --cleanup-tag --yes 2>/dev/null || true
