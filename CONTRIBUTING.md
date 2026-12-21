@@ -10,7 +10,7 @@ Thank you for helping. Bug reports, router test results and focused pull request
   sent before confirmation.
 - **Reads are allowlisted too** (`RouterReader`, `AdGuardEndpoints`). Add a call only with a
   source: LuCI, rpcd or AdGuard Home code or documentation, linked in the code comment.
-- **Tests first.** Write the failing test, then the code. `./gradlew test` must pass.
+- **Tests first.** Write the failing test, then the code. `flutter test` must pass.
 - **No secrets in code, tests or fixtures.** Use documentation addresses (192.0.2.x,
   198.51.100.x, 203.0.113.x, 100.64.0.7) and made-up fingerprints. Real router captures must be
   scrubbed before they are committed.

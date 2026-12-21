@@ -1,4 +1,4 @@
-"""Build app/src/main/assets/oui/makers.tsv from Wireshark's `manuf` file.
+"""Build assets/oui/makers.tsv from Wireshark's `manuf` file.
 
 Usage (the owner or an agent runs it; download the source at most once a week, as Wireshark asks):
     curl -L https://www.wireshark.org/download/automated/data/manuf -o manuf
@@ -32,7 +32,7 @@ def tidy(name: str) -> str:
 
 def main() -> int:
     src = Path(sys.argv[1])
-    out = Path(__file__).resolve().parents[1] / "app" / "src" / "main" / "assets" / "oui" / "makers.tsv"
+    out = Path(__file__).resolve().parents[1] / "assets" / "oui" / "makers.tsv"
     rows = []
     for line in src.read_text(encoding="utf-8", errors="replace").splitlines():
         if not line or line.startswith("#"):
