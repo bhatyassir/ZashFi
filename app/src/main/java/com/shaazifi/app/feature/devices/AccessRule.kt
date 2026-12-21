@@ -7,6 +7,7 @@ import com.shaazifi.app.feature.router.PlanResult
 import com.shaazifi.app.feature.router.UciConfig
 import com.shaazifi.app.feature.router.UciOp
 import com.shaazifi.app.feature.router.UciSection
+import java.time.Instant
 import java.util.Locale
 
 data class AccessRule(
@@ -44,7 +45,16 @@ data class AccessRule(
     }
 }
 
-internal fun changeInternet(device: Device, rules: List<AccessRule>): PlanResult {
+internal fun changeInternet(device: Device, rules: List<AccessRule>, now: Instant = Instant.now()): PlanResult {
+    val timer = device.timer
+    if (timer != null) {
+        val manual = rules.any { it.mac == device.mac && !it.scheduled && it.family == null && it.enabled }
+        if (!manual && timer.end <= now) return cancelTimer(timer, device, resume = true)
+        val change = changeInternet(device.copy(timer = null), rules, now)
+        if (change !is PlanResult.Ready) return change
+        return PlanResult.Ready(change.plan.copy(ops = change.plan.ops + UciOp.Delete("firewall", timer.id),
+            note = "This also removes the timer. Other restrictions still apply."))
+    }
     val immediate = rules.filter { it.mac == device.mac && !it.scheduled && it.family == null }
     val active = immediate.filter { it.enabled }
     if (active.isEmpty() && immediate.isEmpty()) {

@@ -70,22 +70,24 @@ internal fun ParentalScreen(
             } else {
                 val device = list.devices.firstOrNull { it.mac == selectedMac }
                 if (device == null) Note("This device is unavailable.")
-                else DeviceRules(device, list.accessRules, changes)
+                else DeviceRules(device, list, changes)
             }
         }
     }
 }
 
 @Composable
-private fun DeviceRules(device: Device, rules: List<AccessRule>?, changes: ChangeController) {
+private fun DeviceRules(device: Device, list: DeviceList, changes: ChangeController) {
+    val rules = list.accessRules
     val c = SfTheme.colors
-    val (status, tone) = devicePill(device)
+    val (status, tone) = devicePill(if (timerExpired(device.timer)) device.copy(blocked = true) else device)
     PageHeading(device.name, "Parental controls · ${device.connection.label}", status, tone)
     var scheduleOpen by remember(device.mac) { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         InternetAction(device, rules, changes)
         if (rules != null) OutlinedButton(onClick = { scheduleOpen = true }) { Text("Add a schedule") }
     }
+    TimerControls(device, list, changes)
     SectionTitle("Schedules")
     if (rules == null) {
         Note("Schedules are unavailable for this router login.")

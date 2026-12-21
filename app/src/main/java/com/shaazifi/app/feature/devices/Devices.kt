@@ -29,14 +29,16 @@ data class Device(
     val reserveId: String? = null,
     /** firewall `rule` section blocking this device, if any. */
     val blockId: String? = null,
-    val network: DeviceNetwork? = null
+    val network: DeviceNetwork? = null,
+    val timer: InternetTimer? = null
 )
 
 data class DeviceList(
     val devices: List<Device>,
     val wifiKnown: Boolean,
     val accessRules: List<AccessRule>? = null,
-    val wifiClients: Map<String, Set<String>> = emptyMap()
+    val wifiClients: Map<String, Set<String>> = emptyMap(),
+    val zone: java.time.ZoneId? = null
 ) {
     val online: Int get() = devices.count { it.online }
 }
@@ -78,7 +80,8 @@ object DevicesParsers {
         wifiByMac: Map<String, Connection>,
         wifiKnown: Boolean,
         dhcp: UciConfig?,
-        firewall: UciConfig?
+        firewall: UciConfig?,
+        zone: java.time.ZoneId? = null
     ): DeviceList {
         data class Acc(var name: String = "", var ip: String = "", var online: Boolean = false, var fixedIp: String? = null, var blocked: Boolean = false, var reserveId: String? = null, var blockId: String? = null)
         val byMac = LinkedHashMap<String, Acc>()
@@ -120,20 +123,27 @@ object DevicesParsers {
             }
         }
 
+        val timers = firewall?.ofType("rule").orEmpty().mapNotNull { section ->
+            val timer = readTimer(section, zone) ?: return@mapNotNull null
+            val mac = section.list("src_mac").single().uppercase(Locale.ROOT)
+            val entry = acc(mac)
+            if (timer.end <= java.time.Instant.now()) entry.blocked = true
+            mac to timer
+        }.toMap()
         val devices = byMac.map { (mac, a) ->
             val conn = wifiByMac[mac] ?: when {
                 !a.online -> Connection.UNKNOWN
                 wifiKnown -> Connection.WIRED
                 else -> Connection.UNKNOWN
             }
-            Device(mac, a.name.ifBlank { a.ip.ifBlank { mac } }, a.ip, a.online, conn, a.fixedIp, a.blocked, a.reserveId, a.blockId)
+            Device(mac, a.name.ifBlank { a.ip.ifBlank { mac } }, a.ip, a.online, conn, a.fixedIp, a.blocked, a.reserveId, a.blockId, timer = timers[mac])
         }.sortedWith(
             compareBy<Device> { !it.blocked }
                 .thenBy { it.fixedIp == null }
                 .thenBy { !it.online }
                 .thenBy { it.name.lowercase(Locale.ROOT) }
         )
-        return DeviceList(devices, wifiKnown, rules)
+        return DeviceList(devices, wifiKnown, rules, zone = zone)
     }
 
     /** `hostapd.<if> get_clients` reply: `{"freq": 5745, "clients": {<mac>: {...}}}` (fixture m7_hostapd_*). */
@@ -175,7 +185,8 @@ suspend fun loadDevices(reader: RouterReader): DeviceList {
         }
         wifiKnown = !plan.wifiAbsent && plan.accessPoints == clientsByInterface.size
     }
-    return DevicesParsers.merge(hints, leases, wifi, wifiKnown, dhcp, firewall)
+    val zone = routerZone(reader.uci("system", required = false)?.ofType("system")?.firstOrNull())
+    return DevicesParsers.merge(hints, leases, wifi, wifiKnown, dhcp, firewall, zone)
         .copy(wifiClients = clientsByInterface).withNetworks(networks, firewall)
 }
 

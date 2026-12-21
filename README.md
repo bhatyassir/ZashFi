@@ -6,6 +6,17 @@ Free software under the GNU General Public License version 3.
 ZashFi connects directly to the OpenWrt router and AdGuard Home instance you configure on your
 local network or VPN. Demo mode lets you try the interface with sample data.
 
+## Timed internet access
+
+Select a LAN device in **Devices** or **Parental Controls** and choose **Allow internet for…**.
+Enter hours and minutes (1 minute to 7 days), then review the cutoff in your phone's local time.
+The countdown starts at review and includes time offline. Use **Replace timer** to start a new
+duration, **Cancel timer** to remove the cutoff, or **Resume internet** after it expires.
+
+This requires OpenWrt firewall4, a readable router time zone and accurate clocks.
+The router blocks new LAN-to-WAN connections for that MAC address at the cutoff even
+when ZashFi is closed. Existing streams may continue. Family rules and schedules still apply.
+
 ## Install the GitHub beta
 
 Download the ZashFi Beta APK from [Releases](../../releases). This beta uses the separate Android

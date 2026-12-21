@@ -63,11 +63,12 @@ internal fun DeviceDetailScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        val (status, tone) = devicePill(device)
+        val (status, tone) = devicePill(if (timerExpired(device.timer)) device.copy(blocked = true) else device)
         PageHeading(device.name, listOf(DeviceKind.guess(device.name, null).label, device.ip)
             .filter { it.isNotBlank() }.joinToString(" · "), status, tone) {
             InternetAction(device, devices.accessRules, changes)
         }
+        TimerControls(device, devices, changes)
         DeviceTraffic(device, devices.devices, traffic, usage, demo)
         DeviceDetailsAndActions(
             device, routerPageAction,
@@ -87,7 +88,7 @@ internal fun InternetAction(device: Device, rules: List<AccessRule>?, changes: C
     if (rules == null) {
         Note("Internet controls are unavailable for this router login.")
     } else {
-        val manual = rules.any { it.mac == device.mac && it.enabled && !it.scheduled && it.family == null }
+        val manual = timerExpired(device.timer) || rules.any { it.mac == device.mac && it.enabled && !it.scheduled && it.family == null }
         val family = rules.any { it.mac == device.mac && it.enabled && !it.scheduled && it.family != null }
         if (family && !manual) {
             Note("Paused by a family profile.")

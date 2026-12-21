@@ -1,5 +1,8 @@
 package com.shaazifi.app.feature.router
 
+import com.shaazifi.app.feature.devices.TIMER_NAME
+import com.shaazifi.app.feature.devices.parseTimerDate
+
 import com.shaazifi.app.core.ubus.UbusError
 import com.shaazifi.app.feature.home.UbusCaller
 import kotlinx.coroutines.CancellationException
@@ -206,6 +209,16 @@ class RouterWriter(private val caller: UbusCaller) {
                             (values["proto"] as? JsonPrimitive)?.content == "dhcp"
                     }
                     if (args.keys != setOf("config", "type", "values") || rule == null || str("type") !in rule.addTypes) return false
+                    if (str("config") == "firewall" && "start_date" in values) {
+                        fun option(key: String) = (values[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        val date = option("start_date") ?: return false
+                        return str("type") == "rule" && values.keys == setOf("name", "src", "dest", "src_mac",
+                            "proto", "target", "enabled", "start_date") &&
+                            option("name") == TIMER_NAME && option("target") == "REJECT" &&
+                            option("src") == "lan" && option("dest") == "wan" && option("enabled") == "1" &&
+                            option("proto") == "all" && MAC.matches(option("src_mac").orEmpty()) &&
+                            parseTimerDate(date) != null
+                    }
                     if (str("config") == "wireless" && (values["mode"] as? JsonPrimitive)?.content != "sta") return false
                     return valueKeys != null && (rule.addOptions ?: rule.setOptions).containsAll(valueKeys)
                 }
